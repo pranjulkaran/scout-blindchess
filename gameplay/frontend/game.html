@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ScoutBlindchess — Arena</title>
+    <link rel="stylesheet" href="/static/css/game.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <a class="brand" href="/lobby">
+                <span class="brand-icon" aria-hidden="true">♟</span>
+                <span class="brand-text">Scout<span>Blindchess</span></span>
+            </a>
+            <button type="button" class="nav-btn" onclick="window.location.href='/lobby'">Lobby</button>
+            <button type="button" class="nav-btn" onclick="window.location.href='/dashboard'">Leaderboard</button>
+        </div>
+
+        <div class="conn-chip" title="Connection status">
+            <span id="conn-dot" class="conn-dot"></span>
+            <span id="conn-label">Connecting</span>
+        </div>
+
+        <div class="topbar-right">
+            <button type="button" id="sound-btn" class="icon-btn" title="Toggle Sound" onclick="toggleSound()">🔊</button>
+        </div>
+    </header>
+
+    <main class="arena-layout">
+        <section class="board-column">
+            <div class="player-bar" id="opp-info">
+                <div class="player-identity">
+                    <span id="opp-avatar" class="avatar opp">?</span>
+                    <div class="player-names">
+                        <strong id="opp-name-display">Opponent</strong>
+                        <span id="opp-elo-display" class="elo-sub">—</span>
+                    </div>
+                </div>
+                <span class="turn-dot" id="opp-turn-dot"></span>
+            </div>
+
+            <div class="grid-wrapper">
+                <div class="ranks" id="ranks-container"></div>
+                <div id="board"></div>
+                <div class="files" id="files-container"></div>
+            </div>
+
+            <div class="player-bar" id="my-info">
+                <div class="player-identity">
+                    <span id="my-avatar" class="avatar me">?</span>
+                    <div class="player-names">
+                        <strong id="my-name-display">You</strong>
+                        <span id="my-elo-display" class="elo-sub">—</span>
+                    </div>
+                </div>
+                <div class="my-bar-right">
+                    <div id="my-scout-pips" class="scout-pips" title="Scouts remaining this turn"></div>
+                    <span class="turn-dot" id="my-turn-dot"></span>
+                </div>
+            </div>
+        </section>
+
+        <aside class="side-panel">
+            <div class="action-bar">
+                <button type="button" id="new-game-btn" class="btn-action-primary" onclick="openNewGameModal()">
+                    + New Match
+                </button>
+                <button type="button" id="resign-btn" class="btn-action-danger" onclick="resignMatch()">
+                    Resign
+                </button>
+            </div>
+
+            <div class="status-card">
+                <div class="status-row">
+                    <div>
+                        <span class="status-label">Match Status</span>
+                        <strong id="tel-status" class="status-main">Connecting</strong>
+                    </div>
+                    <button type="button" id="resync-btn" class="icon-btn" title="Force resync state" onclick="forceResync()">↻</button>
+                </div>
+                <div class="meta-pills">
+                    <div class="meta-pill"><span>Phase</span><strong id="tel-phase">—</strong></div>
+                    <div class="meta-pill"><span>Turn</span><strong id="tel-turn">—</strong></div>
+                    <div class="meta-pill"><span>Side</span><strong id="tel-color">—</strong></div>
+                    <div class="meta-pill"><span>Ply</span><strong id="tel-step">0</strong></div>
+                </div>
+            </div>
+
+            <div class="history-card">
+                <div class="history-head">
+                    <span id="history-panel-title">Timeline</span>
+                    <span id="step-label" class="step-badge">LIVE</span>
+                </div>
+
+                <div class="history-controls">
+                    <button type="button" id="btn-prev" onclick="navigateHistory(-1)" title="Previous (←)">◀</button>
+                    <button type="button" id="btn-play" onclick="toggleReplayAutoPlay()" title="Play/Pause (Space)">▶</button>
+                    <button type="button" id="btn-next" onclick="navigateHistory(1)" title="Next (→)">▶|</button>
+                    <button type="button" id="btn-live" class="live-btn" onclick="resumeLive()">Live</button>
+                </div>
+
+                <div id="history-banner" class="history-banner" hidden onclick="resumeLive()">
+                    Viewing past state — click to return live
+                </div>
+
+                <div id="history-header" class="history-col-head">
+                    <div style="text-align: right;">#</div>
+                    <div>WHITE</div>
+                    <div>BLACK</div>
+                </div>
+
+                <div id="history-scroll-wrap">
+                    <div id="history-container"></div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Promotion Modal -->
+    <div id="promo-modal" class="modal-backdrop" hidden>
+        <div class="modal-card compact">
+            <h3>Promote Pawn</h3>
+            <div class="promo-grid">
+                <button type="button" onclick="submitPromo('Q')" title="Queen">♛</button>
+                <button type="button" onclick="submitPromo('R')" title="Rook">♜</button>
+                <button type="button" onclick="submitPromo('B')" title="Bishop">♝</button>
+                <button type="button" onclick="submitPromo('N')" title="Knight">♞</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="modal-backdrop" hidden>
+        <div class="modal-card">
+            <button type="button" class="close-btn" onclick="closeModal('game-over-modal')">×</button>
+            <span id="go-badge" class="go-badge">Match Complete</span>
+            <h2 id="go-title">Match Over</h2>
+            <p id="go-reason" class="modal-sub">Game ended</p>
+            <div id="rematch-status" class="rematch-note" hidden></div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-primary" id="rematch-btn" onclick="requestRematch()">Rematch</button>
+                <button type="button" class="btn-secondary" onclick="closeModal('game-over-modal'); openNewGameModal()">New Match</button>
+            </div>
+            <button type="button" class="btn-outline" onclick="closeModal('game-over-modal'); viewPastState(0);">Review Full Replay</button>
+        </div>
+    </div>
+
+    <!-- New Match Modal -->
+    <div id="new-game-modal" class="modal-backdrop" hidden>
+        <div class="modal-card">
+            <button type="button" class="close-btn" onclick="closeModal('new-game-modal')">×</button>
+            <h2>Start New Match</h2>
+            <p id="ng-abandon-note" class="modal-warn" hidden>Starting a new match will forfeit your current game.</p>
+
+            <div class="modal-field">
+                <label for="ng-side">Side Preference</label>
+                <select id="ng-side">
+                    <option value="random">Random Side</option>
+                    <option value="white">Play White</option>
+                    <option value="black">Play Black</option>
+                </select>
+            </div>
+
+            <div class="modal-field">
+                <label for="ng-bot-tier">Bot Difficulty</label>
+                <select id="ng-bot-tier">
+                    <option value="basic">Novice Bot (1000)</option>
+                    <option value="intermediate" selected>Intermediate Bot (1400)</option>
+                    <option value="advanced">Grandmaster Bot (1800)</option>
+                </select>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-primary" onclick="startNewGame('pvp')">Ranked PvP</button>
+                <button type="button" class="btn-blue" onclick="startNewGame('bot')">Play vs Bot</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+    <script src="/static/js/game.js"></script>
+</body>
+</html>

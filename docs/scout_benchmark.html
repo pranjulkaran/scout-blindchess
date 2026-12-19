@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POMDP-64 Scout & Uncapped-Ply Benchmark Report</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root{--bg:#0c0d10;--card:#14161b;--card2:#1b1e25;--border:rgba(255,255,255,.09);--text:#f3f4f6;--muted:#8f96a3;--green:#22c55e;--blue:#38bdf8;--amber:#f59e0b;--red:#ef4444;--purple:#a78bfa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;padding:20px 24px 40px}
+.wrap{max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+header h1{margin:0;font-size:1.3rem;letter-spacing:-.02em}
+header p{margin:4px 0 0;font-size:.82rem;color:var(--muted)}
+.badge{font-size:.74rem;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(34,197,94,.14);color:#86efac;border:1px solid rgba(34,197,94,.3)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:8px}
+.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:8px 14px;border-radius:9px;font-weight:650;font-size:.84rem;cursor:pointer}
+.tab:hover{color:var(--text)}
+.tab.active{background:var(--card);border-color:var(--border);color:var(--text)}
+.pane{display:none;flex-direction:column;gap:16px}
+.pane.active{display:flex}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px}
+.card h3{margin:0 0 12px;font-size:.9rem;color:#cbd5e1;display:flex;justify-content:space-between;align-items:center}
+.chart-box{position:relative;height:280px;width:100%}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+th,td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.05em}
+select{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:.82rem}
+.heat-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;max-width:360px;margin:0 auto}
+.heat-cell{aspect-ratio:1/1;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.85);position:relative}
+.muted{color:var(--muted);font-size:.8rem}
+.ok{color:#86efac}.bad{color:#fca5a5}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>POMDP-64 Scout &amp; Uncapped-Ply Benchmark</h1>
+      <p id="meta-line"></p>
+    </div>
+    <span class="badge" id="cap-badge"></span>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" onclick="showTab(event,'overview')">Overview &amp; Length</button>
+    <button class="tab" onclick="showTab(event,'scouting')">Scout Efficiency &amp; Saturation</button>
+    <button class="tab" onclick="showTab(event,'elo')">Asymmetric Elo</button>
+    <button class="tab" onclick="showTab(event,'phases')">Phase &amp; Late-Game Latency</button>
+    <button class="tab" id="tab-btn-iters" onclick="showTab(event,'iters')">Iteration Sweep</button>
+    <button class="tab" onclick="showTab(event,'heatmaps')">Spatial Heatmaps</button>
+  </nav>
+
+  <section id="pane-overview" class="pane active">
+    <div class="grid2">
+      <div class="card"><h3>Game Length vs Scout Budget (Plies)</h3><div class="chart-box"><canvas id="c-length"></canvas></div></div>
+      <div class="card"><h3>Termination Reason Breakdown (%)</h3><div class="chart-box"><canvas id="c-reasons"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Color Asymmetry: White vs Black vs Draw (%)</h3><div class="chart-box"><canvas id="c-color"></canvas></div></div>
+      <div class="card"><h3>Game-Length Distribution <select id="hist-sel" onchange="drawHist()"></select></h3><div class="chart-box"><canvas id="c-hist"></canvas></div></div>
+    </div>
+    <div class="card">
+      <h3>Dynamics Summary Table</h3>
+      <div style="overflow-x:auto"><table id="t-dyn"></table></div>
+    </div>
+  </section>
+
+  <section id="pane-scouting" class="pane">
+    <div class="grid2">
+      <div class="card"><h3>Tiles / Scout &amp; Redundant % vs Budget</h3><div class="chart-box"><canvas id="c-eff"></canvas></div></div>
+      <div class="card"><h3>Enemy Spot Rate (%) vs Budget</h3><div class="chart-box"><canvas id="c-spot"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Marginal Saturation Curve (Scout #1 .. #K)</h3><div class="chart-box"><canvas id="c-marginal-tiles"></canvas></div></div>
+      <div class="card"><h3>Marginal Enemy Spot % by Scout Slot</h3><div class="chart-box"><canvas id="c-marginal-spot"></canvas></div></div>
+    </div>
+  </section>
+
+  <section id="pane-elo" class="pane">
+    <div class="grid2">
+      <div class="card"><h3>Elo Delta vs Baseline Scouts</h3><div class="chart-box"><canvas id="c-elo"></canvas></div></div>
+      <div class="card"><h3>Asymmetric Matchup Table</h3><div style="overflow-x:auto"><table id="t-elo"></table></div></div>
+    </div>
+  </section>
+
+  <section id="pane-phases" class="pane">
+    <div class="grid2">
+      <div class="card"><h3>Avg Move Latency (ms) by Ply Bucket</h3><div class="chart-box"><canvas id="c-lat-ply"></canvas></div></div>
+      <div class="card"><h3>Avg Pieces Remaining by Ply Bucket</h3><div class="chart-box"><canvas id="c-pieces-ply"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Avg Tiles Cleared/Turn by Ply Bucket</h3><div class="chart-box"><canvas id="c-tiles-ply"></canvas></div></div>
+      <div class="card"><h3>Move &amp; Scout Latency vs Scout Budget (ms)</h3><div class="chart-box"><canvas id="c-lat-budget"></canvas></div></div>
+    </div>
+  </section>
+
+  <section id="pane-iters" class="pane">
+    <div class="grid2">
+      <div class="card"><h3>Avg Move Latency (ms) vs MCTS Iterations</h3><div class="chart-box"><canvas id="c-iter-lat"></canvas></div></div>
+      <div class="card"><h3>Avg Plies &amp; Regicide % vs MCTS Iterations</h3><div class="chart-box"><canvas id="c-iter-len"></canvas></div></div>
+    </div>
+    <div class="card"><h3>Iteration Sweep Summary</h3><div style="overflow-x:auto"><table id="t-iters"></table></div></div>
+  </section>
+
+  <section id="pane-heatmaps" class="pane">
+    <div class="card">
+      <h3>64-Square Spatial Heatmaps <select id="heat-sel" onchange="drawHeatmaps()"></select></h3>
+      <div class="grid3">
+        <div><p class="muted" style="text-align:center">Scout Origin Density</p><div id="h-scout" class="heat-grid"></div></div>
+        <div><p class="muted" style="text-align:center">Capture Locations</p><div id="h-cap" class="heat-grid"></div></div>
+        <div><p class="muted" style="text-align:center">Regicide Locations</p><div id="h-reg" class="heat-grid"></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const D = {"meta": {"generated_at": "2026-12-19 06:07:47", "tier": "intermediate", "depth": 3, "samples": 64, "iters": 350, "pairs": 100, "safety_max_plies": 0}, "dynamics": [{"scout_budget": 1, "iters": 350, "games": 200, "avg_plies": 28.82, "median_plies": 25.0, "p95_plies": 56.0, "max_plies": 123, "avg_duration_s": 1.11, "avg_captures": 7.25, "avg_passes": 0.0, "white_win_pct": 49.5, "black_win_pct": 33.5, "draw_pct": 17.0, "reasons": {"REGICIDE": 166, "THREEFOLD": 34}, "tiles_per_scout": 5.556, "spot_pct": 35.53, "redundant_pct": 0.0, "avg_move_ms": 7.18, "p95_move_ms": 15.36, "avg_scout_ms": 2.29, "marginal_curve": [{"slot": 1, "tiles_avg": 5.556, "spot_pct": 35.53, "samples": 5764}], "phase_curves": [{"bucket": "0-19", "moves": 3725, "avg_move_ms": 5.0, "avg_tiles_per_turn": 5.15, "capture_rate_pct": 25.8, "avg_pieces": 30.08, "avg_mat_diff": 2.83}, {"bucket": "20-39", "moves": 1613, "avg_move_ms": 11.44, "avg_tiles_per_turn": 6.71, "capture_rate_pct": 26.97, "avg_pieces": 25.0, "avg_mat_diff": 5.68}, {"bucket": "40-59", "moves": 351, "avg_move_ms": 11.17, "avg_tiles_per_turn": 4.94, "capture_rate_pct": 15.1, "avg_pieces": 21.89, "avg_mat_diff": 7.38}, {"bucket": "60-79", "moves": 32, "avg_move_ms": 7.28, "avg_tiles_per_turn": 3.75, "capture_rate_pct": 0.0, "avg_pieces": 19.66, "avg_mat_diff": 9.41}, {"bucket": "80-99", "moves": 20, "avg_move_ms": 3.14, "avg_tiles_per_turn": 4.55, "capture_rate_pct": 0.0, "avg_pieces": 18.0, "avg_mat_diff": 10.0}, {"bucket": "100-119", "moves": 20, "avg_move_ms": 3.26, "avg_tiles_per_turn": 4.05, "capture_rate_pct": 0.0, "avg_pieces": 18.0, "avg_mat_diff": 10.0}, {"bucket": "120-199", "moves": 3, "avg_move_ms": 2.88, "avg_tiles_per_turn": 3.0, "capture_rate_pct": 0.0, "avg_pieces": 18.0, "avg_mat_diff": 10.0}], "length_hist": [{"bin": "0-20", "count": 65}, {"bin": "21-40", "count": 100}, {"bin": "41-60", "count": 31}, {"bin": "61-80", "count": 3}, {"bin": "81-100", "count": 0}, {"bin": "101-150", "count": 1}, {"bin": "151-200", "count": 0}, {"bin": "201+", "count": 0}], "scout_heat": [9, 31, 35, 188, 197, 337, 433, 98, 4, 18, 6, 46, 274, 145, 88, 25, 18, 10, 33, 85, 27, 321, 16, 29, 8, 68, 93, 19, 93, 14, 108, 64, 7, 46, 55, 39, 80, 23, 89, 73, 26, 9, 21, 35, 23, 336, 18, 34, 1, 29, 10, 50, 247, 146, 88, 39, 7, 48, 53, 158, 164, 263, 479, 128], "capture_heat": [10, 4, 5, 86, 21, 26, 23, 37, 4, 15, 8, 67, 7, 185, 41, 44, 3, 0, 1, 4, 25, 14, 5, 5, 0, 2, 1, 1, 26, 0, 21, 17, 1, 0, 1, 4, 10, 2, 52, 19, 10, 1, 0, 3, 19, 5, 9, 0, 2, 29, 14, 46, 15, 203, 22, 83, 9, 4, 6, 54, 53, 37, 14, 14], "regicide_heat": [0, 1, 2, 3, 17, 5, 20, 7, 0, 0, 0, 0, 0, 7, 2, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 10, 2, 1, 0, 2, 3, 4, 53, 7, 11, 5]}, {"scout_budget": 2, "iters": 350, "games": 200, "avg_plies": 33.83, "median_plies": 27.0, "p95_plies": 72.0, "max_plies": 107, "avg_duration_s": 1.53, "avg_captures": 10.09, "avg_passes": 0.0, "white_win_pct": 60.0, "black_win_pct": 40.0, "draw_pct": 0.0, "reasons": {"REGICIDE": 200}, "tiles_per_scout": 4.618, "spot_pct": 17.41, "redundant_pct": 0.04, "avg_move_ms": 8.82, "p95_move_ms": 13.48, "avg_scout_ms": 5.42, "marginal_curve": [{"slot": 1, "tiles_avg": 5.782, "spot_pct": 23.62, "samples": 6766}, {"slot": 2, "tiles_avg": 3.452, "spot_pct": 11.2, "samples": 6752}], "phase_curves": [{"bucket": "0-19", "moves": 3683, "avg_move_ms": 3.39, "avg_tiles_per_turn": 8.1, "capture_rate_pct": 28.13, "avg_pieces": 29.92, "avg_mat_diff": 2.71}, {"bucket": "20-39", "moves": 1888, "avg_move_ms": 13.38, "avg_tiles_per_turn": 10.52, "capture_rate_pct": 34.48, "avg_pieces": 23.46, "avg_mat_diff": 7.38}, {"bucket": "40-59", "moves": 843, "avg_move_ms": 16.22, "avg_tiles_per_turn": 10.49, "capture_rate_pct": 28.35, "avg_pieces": 18.19, "avg_mat_diff": 6.06}, {"bucket": "60-79", "moves": 271, "avg_move_ms": 21.32, "avg_tiles_per_turn": 11.23, "capture_rate_pct": 25.09, "avg_pieces": 13.92, "avg_mat_diff": 7.46}, {"bucket": "80-99", "moves": 74, "avg_move_ms": 33.4, "avg_tiles_per_turn": 10.76, "capture_rate_pct": 31.08, "avg_pieces": 9.73, "avg_mat_diff": 7.43}, {"bucket": "100-119", "moves": 7, "avg_move_ms": 1.55, "avg_tiles_per_turn": 7.86, "capture_rate_pct": 14.29, "avg_pieces": 4.86, "avg_mat_diff": 6.43}], "length_hist": [{"bin": "0-20", "count": 60}, {"bin": "21-40", "count": 77}, {"bin": "41-60", "count": 39}, {"bin": "61-80", "count": 17}, {"bin": "81-100", "count": 6}, {"bin": "101-150", "count": 1}, {"bin": "151-200", "count": 0}, {"bin": "201+", "count": 0}], "scout_heat": [64, 395, 168, 422, 320, 454, 986, 226, 28, 54, 99, 232, 412, 205, 174, 102, 29, 40, 736, 103, 75, 563, 45, 42, 51, 176, 103, 133, 117, 47, 116, 57, 51, 131, 95, 98, 112, 58, 186, 87, 38, 33, 490, 92, 69, 688, 37, 70, 38, 40, 102, 212, 331, 293, 218, 109, 62, 304, 166, 389, 422, 431, 1015, 277], "capture_heat": [19, 5, 14, 36, 28, 24, 32, 28, 27, 33, 82, 69, 14, 139, 18, 80, 5, 3, 24, 20, 34, 48, 12, 12, 11, 8, 7, 27, 50, 8, 20, 5, 7, 5, 4, 35, 29, 11, 7, 18, 7, 1, 11, 20, 34, 32, 13, 8, 27, 22, 51, 63, 10, 260, 28, 91, 13, 6, 19, 89, 37, 25, 51, 42], "regicide_heat": [0, 5, 3, 3, 25, 5, 29, 5, 0, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 4, 0, 0, 1, 3, 5, 6, 34, 5, 46, 15]}, {"scout_budget": 3, "iters": 350, "games": 200, "avg_plies": 40.6, "median_plies": 38.0, "p95_plies": 76.0, "max_plies": 105, "avg_duration_s": 2.16, "avg_captures": 12.34, "avg_passes": 0.0, "white_win_pct": 55.0, "black_win_pct": 45.0, "draw_pct": 0.0, "reasons": {"REGICIDE": 200}, "tiles_per_scout": 4.029, "spot_pct": 11.17, "redundant_pct": 0.82, "avg_move_ms": 10.64, "p95_move_ms": 22.02, "avg_scout_ms": 7.3, "marginal_curve": [{"slot": 1, "tiles_avg": 6.112, "spot_pct": 19.21, "samples": 8120}, {"slot": 2, "tiles_avg": 3.703, "spot_pct": 8.93, "samples": 8120}, {"slot": 3, "tiles_avg": 2.271, "spot_pct": 5.36, "samples": 8110}], "phase_curves": [{"bucket": "0-19", "moves": 3916, "avg_move_ms": 4.52, "avg_tiles_per_turn": 11.32, "capture_rate_pct": 26.92, "avg_pieces": 30.18, "avg_mat_diff": 1.62}, {"bucket": "20-39", "moves": 2634, "avg_move_ms": 15.78, "avg_tiles_per_turn": 12.89, "capture_rate_pct": 36.79, "avg_pieces": 23.45, "avg_mat_diff": 5.93}, {"bucket": "40-59", "moves": 1160, "avg_move_ms": 16.28, "avg_tiles_per_turn": 12.55, "capture_rate_pct": 28.88, "avg_pieces": 18.18, "avg_mat_diff": 6.56}, {"bucket": "60-79", "moves": 341, "avg_move_ms": 21.06, "avg_tiles_per_turn": 12.91, "capture_rate_pct": 27.86, "avg_pieces": 14.42, "avg_mat_diff": 5.91}, {"bucket": "80-99", "moves": 64, "avg_move_ms": 16.53, "avg_tiles_per_turn": 12.33, "capture_rate_pct": 21.88, "avg_pieces": 9.78, "avg_mat_diff": 3.77}, {"bucket": "100-119", "moves": 5, "avg_move_ms": 1.5, "avg_tiles_per_turn": 14.4, "capture_rate_pct": 20.0, "avg_pieces": 5.8, "avg_mat_diff": 2.0}], "length_hist": [{"bin": "0-20", "count": 18}, {"bin": "21-40", "count": 91}, {"bin": "41-60", "count": 59}, {"bin": "61-80", "count": 24}, {"bin": "81-100", "count": 7}, {"bin": "101-150", "count": 1}, {"bin": "151-200", "count": 0}, {"bin": "201+", "count": 0}], "scout_heat": [207, 394, 185, 721, 553, 797, 1910, 509, 40, 111, 425, 480, 569, 480, 512, 314, 61, 43, 1039, 179, 228, 1408, 115, 91, 50, 245, 160, 147, 132, 81, 194, 130, 45, 193, 171, 160, 180, 77, 113, 123, 43, 49, 874, 235, 167, 1253, 86, 120, 51, 130, 376, 662, 622, 483, 459, 283, 214, 320, 219, 767, 518, 940, 1400, 507], "capture_heat": [20, 1, 15, 42, 31, 39, 42, 25, 29, 43, 41, 74, 14, 165, 37, 156, 7, 2, 75, 11, 119, 47, 23, 16, 8, 4, 5, 27, 26, 15, 33, 23, 4, 5, 3, 35, 83, 8, 19, 24, 10, 2, 100, 22, 82, 47, 16, 14, 35, 35, 49, 87, 7, 166, 42, 125, 18, 0, 18, 35, 29, 67, 40, 26], "regicide_heat": [0, 1, 2, 2, 16, 13, 33, 16, 0, 0, 0, 0, 1, 4, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 1, 0, 0, 0, 5, 2, 20, 36, 30, 12]}, {"scout_budget": 4, "iters": 350, "games": 200, "avg_plies": 41.95, "median_plies": 40.5, "p95_plies": 84.1, "max_plies": 109, "avg_duration_s": 2.65, "avg_captures": 13.06, "avg_passes": 0.0, "white_win_pct": 50.5, "black_win_pct": 49.0, "draw_pct": 0.5, "reasons": {"REGICIDE": 199, "THREEFOLD": 1}, "tiles_per_scout": 3.486, "spot_pct": 8.04, "redundant_pct": 3.99, "avg_move_ms": 10.23, "p95_move_ms": 16.97, "avg_scout_ms": 8.29, "marginal_curve": [{"slot": 1, "tiles_avg": 6.19, "spot_pct": 17.41, "samples": 8390}, {"slot": 2, "tiles_avg": 3.792, "spot_pct": 7.6, "samples": 8387}, {"slot": 3, "tiles_avg": 2.297, "spot_pct": 3.91, "samples": 8367}, {"slot": 4, "tiles_avg": 1.648, "spot_pct": 3.21, "samples": 8325}], "phase_curves": [{"bucket": "0-19", "moves": 3868, "avg_move_ms": 4.38, "avg_tiles_per_turn": 12.83, "capture_rate_pct": 27.87, "avg_pieces": 30.18, "avg_mat_diff": 1.69}, {"bucket": "20-39", "moves": 2744, "avg_move_ms": 15.01, "avg_tiles_per_turn": 14.9, "capture_rate_pct": 37.21, "avg_pieces": 23.08, "avg_mat_diff": 6.54}, {"bucket": "40-59", "moves": 1233, "avg_move_ms": 15.6, "avg_tiles_per_turn": 14.95, "capture_rate_pct": 31.55, "avg_pieces": 17.68, "avg_mat_diff": 7.23}, {"bucket": "60-79", "moves": 404, "avg_move_ms": 15.14, "avg_tiles_per_turn": 14.43, "capture_rate_pct": 22.77, "avg_pieces": 13.74, "avg_mat_diff": 5.6}, {"bucket": "80-99", "moves": 123, "avg_move_ms": 18.04, "avg_tiles_per_turn": 13.99, "capture_rate_pct": 23.58, "avg_pieces": 10.63, "avg_mat_diff": 2.95}, {"bucket": "100-119", "moves": 18, "avg_move_ms": 6.55, "avg_tiles_per_turn": 9.39, "capture_rate_pct": 22.22, "avg_pieces": 8.61, "avg_mat_diff": 5.94}], "length_hist": [{"bin": "0-20", "count": 31}, {"bin": "21-40", "count": 69}, {"bin": "41-60", "count": 69}, {"bin": "61-80", "count": 20}, {"bin": "81-100", "count": 9}, {"bin": "101-150", "count": 2}, {"bin": "151-200", "count": 0}, {"bin": "201+", "count": 0}], "scout_heat": [433, 471, 397, 1005, 706, 930, 1911, 894, 112, 396, 646, 1151, 697, 584, 752, 520, 55, 65, 1325, 304, 375, 1525, 213, 124, 74, 248, 221, 271, 224, 116, 175, 137, 77, 148, 240, 189, 235, 165, 204, 135, 76, 86, 1224, 283, 316, 1445, 160, 169, 119, 249, 560, 1334, 762, 569, 712, 532, 457, 355, 306, 921, 764, 1094, 1654, 872], "capture_heat": [24, 4, 20, 28, 33, 61, 39, 43, 42, 40, 64, 57, 32, 174, 40, 126, 4, 0, 65, 27, 93, 78, 40, 17, 3, 13, 6, 56, 54, 8, 16, 34, 4, 3, 12, 49, 65, 21, 37, 18, 12, 9, 33, 27, 62, 73, 19, 17, 57, 34, 48, 49, 27, 158, 33, 153, 29, 3, 13, 44, 36, 52, 43, 32], "regicide_heat": [0, 0, 5, 1, 17, 17, 32, 23, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 1, 3, 24, 21, 34, 14]}, {"scout_budget": 5, "iters": 350, "games": 200, "avg_plies": 48.63, "median_plies": 45.0, "p95_plies": 88.0, "max_plies": 128, "avg_duration_s": 3.72, "avg_captures": 14.27, "avg_passes": 0.0, "white_win_pct": 47.5, "black_win_pct": 52.0, "draw_pct": 0.5, "reasons": {"REGICIDE": 199, "BARE_KINGS": 1}, "tiles_per_scout": 3.072, "spot_pct": 5.81, "redundant_pct": 7.8, "avg_move_ms": 11.77, "p95_move_ms": 24.7, "avg_scout_ms": 9.62, "marginal_curve": [{"slot": 1, "tiles_avg": 6.238, "spot_pct": 15.28, "samples": 9726}, {"slot": 2, "tiles_avg": 3.83, "spot_pct": 6.62, "samples": 9703}, {"slot": 3, "tiles_avg": 2.327, "spot_pct": 3.39, "samples": 9670}, {"slot": 4, "tiles_avg": 1.67, "spot_pct": 2.34, "samples": 9559}, {"slot": 5, "tiles_avg": 1.2, "spot_pct": 1.17, "samples": 9367}], "phase_curves": [{"bucket": "0-19", "moves": 3906, "avg_move_ms": 4.06, "avg_tiles_per_turn": 13.55, "capture_rate_pct": 24.48, "avg_pieces": 30.5, "avg_mat_diff": 1.52}, {"bucket": "20-39", "moves": 3107, "avg_move_ms": 14.93, "avg_tiles_per_turn": 16.13, "capture_rate_pct": 37.11, "avg_pieces": 23.45, "avg_mat_diff": 6.15}, {"bucket": "40-59", "moves": 1674, "avg_move_ms": 18.33, "avg_tiles_per_turn": 16.61, "capture_rate_pct": 30.05, "avg_pieces": 17.72, "avg_mat_diff": 6.82}, {"bucket": "60-79", "moves": 803, "avg_move_ms": 19.12, "avg_tiles_per_turn": 16.3, "capture_rate_pct": 23.41, "avg_pieces": 13.48, "avg_mat_diff": 5.98}, {"bucket": "80-99", "moves": 192, "avg_move_ms": 29.29, "avg_tiles_per_turn": 15.16, "capture_rate_pct": 25.52, "avg_pieces": 9.98, "avg_mat_diff": 6.64}, {"bucket": "100-119", "moves": 36, "avg_move_ms": 2.91, "avg_tiles_per_turn": 15.14, "capture_rate_pct": 5.56, "avg_pieces": 10.78, "avg_mat_diff": 8.61}, {"bucket": "120-199", "moves": 8, "avg_move_ms": 57.26, "avg_tiles_per_turn": 15.0, "capture_rate_pct": 25.0, "avg_pieces": 11.25, "avg_mat_diff": 2.62}], "length_hist": [{"bin": "0-20", "count": 16}, {"bin": "21-40", "count": 72}, {"bin": "41-60", "count": 53}, {"bin": "61-80", "count": 40}, {"bin": "81-100", "count": 16}, {"bin": "101-150", "count": 3}, {"bin": "151-200", "count": 0}, {"bin": "201+", "count": 0}], "scout_heat": [728, 654, 636, 1319, 992, 1122, 2539, 1438, 563, 854, 819, 1283, 846, 867, 1234, 1039, 97, 142, 1662, 416, 635, 1731, 243, 279, 192, 299, 237, 328, 327, 205, 256, 236, 216, 245, 376, 311, 360, 213, 356, 230, 172, 169, 1405, 371, 557, 1539, 237, 290, 566, 719, 782, 1512, 912, 1079, 1168, 897, 772, 501, 561, 1235, 1025, 1306, 2546, 1179], "capture_heat": [17, 7, 27, 42, 33, 43, 43, 39, 51, 34, 80, 56, 24, 174, 43, 91, 4, 8, 51, 45, 91, 76, 29, 31, 4, 23, 18, 65, 53, 25, 29, 37, 5, 9, 18, 65, 64, 16, 32, 23, 9, 14, 51, 40, 54, 90, 30, 31, 48, 35, 70, 38, 27, 207, 43, 153, 28, 9, 39, 42, 32, 65, 40, 33], "regicide_heat": [0, 2, 8, 1, 16, 10, 35, 25, 0, 0, 0, 1, 0, 4, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0, 0, 1, 7, 0, 16, 20, 32, 15]}, {"scout_budget": 6, "iters": 350, "games": 200, "avg_plies": 48.19, "median_plies": 47.0, "p95_plies": 82.0, "max_plies": 128, "avg_duration_s": 3.66, "avg_captures": 14.16, "avg_passes": 0.0, "white_win_pct": 54.0, "black_win_pct": 46.0, "draw_pct": 0.0, "reasons": {"REGICIDE": 200}, "tiles_per_scout": 2.755, "spot_pct": 4.8, "redundant_pct": 10.95, "avg_move_ms": 9.7, "p95_move_ms": 14.84, "avg_scout_ms": 8.47, "marginal_curve": [{"slot": 1, "tiles_avg": 6.176, "spot_pct": 14.44, "samples": 9638}, {"slot": 2, "tiles_avg": 3.85, "spot_pct": 6.9, "samples": 9609}, {"slot": 3, "tiles_avg": 2.382, "spot_pct": 3.53, "samples": 9572}, {"slot": 4, "tiles_avg": 1.643, "spot_pct": 2.22, "samples": 9509}, {"slot": 5, "tiles_avg": 1.2, "spot_pct": 1.01, "samples": 9366}, {"slot": 6, "tiles_avg": 1.139, "spot_pct": 0.35, "samples": 9149}], "phase_curves": [{"bucket": "0-19", "moves": 3936, "avg_move_ms": 3.41, "avg_tiles_per_turn": 14.44, "capture_rate_pct": 24.75, "avg_pieces": 30.35, "avg_mat_diff": 1.84}, {"bucket": "20-39", "moves": 3097, "avg_move_ms": 10.74, "avg_tiles_per_turn": 17.34, "capture_rate_pct": 36.94, "avg_pieces": 23.61, "avg_mat_diff": 6.47}, {"bucket": "40-59", "moves": 1807, "avg_move_ms": 16.91, "avg_tiles_per_turn": 17.95, "capture_rate_pct": 28.56, "avg_pieces": 17.93, "avg_mat_diff": 7.2}, {"bucket": "60-79", "moves": 654, "avg_move_ms": 22.06, "avg_tiles_per_turn": 17.67, "capture_rate_pct": 25.69, "avg_pieces": 13.63, "avg_mat_diff": 6.96}, {"bucket": "80-99", "moves": 115, "avg_move_ms": 15.24, "avg_tiles_per_turn": 14.66, "capture_rate_pct": 24.35, "avg_pieces": 10.61, "avg_mat_diff": 5.38}, {"bucket": "100-119", "moves": 21, "avg_move_ms": 2.31, "avg_tiles_per_turn": 12.62, "capture_rate_pct": 9.52, "avg_pieces": 8.9, "avg_mat_diff": 8.67}, {"bucket": "120-199", "moves": 8, "avg_move_ms": 3.67, "avg_tiles_per_turn": 15.25, "capture_rate_pct": 12.5, "avg_pieces": 7.88, "avg_mat_diff": 11.0}], "length_hist": [{"bin": "0-20", "count": 16}, {"bin": "21-40", "count": 68}, {"bin": "41-60", "count": 60}, {"bin": "61-80", "count": 43}, {"bin": "81-100", "count": 11}, {"bin": "101-150", "count": 2}, {"bin": "151-200", "count": 0}, {"bin": "201+", "count": 0}], "scout_heat": [885, 677, 755, 1642, 1233, 1457, 2424, 1685, 861, 1317, 1088, 1537, 954, 938, 1456, 1351, 172, 231, 1626, 552, 751, 1858, 300, 341, 186, 423, 310, 438, 455, 192, 361, 295, 134, 284, 308, 451, 451, 180, 369, 305, 211, 171, 1491, 491, 769, 1543, 376, 340, 810, 1587, 1057, 1643, 967, 1205, 1410, 1145, 866, 573, 764, 1462, 1171, 1532, 2599, 1427], "capture_heat": [18, 7, 29, 39, 51, 39, 38, 35, 33, 37, 60, 47, 26, 173, 39, 78, 6, 9, 71, 50, 81, 81, 34, 23, 6, 20, 18, 82, 85, 21, 32, 23, 2, 10, 14, 71, 92, 18, 28, 24, 12, 11, 69, 62, 81, 70, 47, 45, 23, 44, 57, 42, 34, 158, 54, 106, 24, 7, 22, 42, 35, 55, 57, 26], "regicide_heat": [0, 3, 4, 3, 22, 8, 32, 17, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 14, 1, 12, 22, 43, 13]}], "cross": [{"scouts_k": 1, "baseline": 3, "wins": 28, "draws": 3, "losses": 169, "score_pct": 14.8, "ci_low_pct": 10.5, "ci_high_pct": 20.3, "elo_delta": -304.8, "p_value": 0.0}, {"scouts_k": 2, "baseline": 3, "wins": 64, "draws": 0, "losses": 136, "score_pct": 32.0, "ci_low_pct": 25.9, "ci_high_pct": 38.8, "elo_delta": -130.9, "p_value": 0.0}, {"scouts_k": 4, "baseline": 3, "wins": 112, "draws": 0, "losses": 88, "score_pct": 56.0, "ci_low_pct": 49.1, "ci_high_pct": 62.7, "elo_delta": 41.9, "p_value": 0.0897}, {"scouts_k": 5, "baseline": 3, "wins": 117, "draws": 0, "losses": 83, "score_pct": 58.5, "ci_low_pct": 51.6, "ci_high_pct": 65.1, "elo_delta": 59.6, "p_value": 0.0162}, {"scouts_k": 6, "baseline": 3, "wins": 119, "draws": 0, "losses": 81, "score_pct": 59.5, "ci_low_pct": 52.6, "ci_high_pct": 66.1, "elo_delta": 66.8, "p_value": 0.0072}], "iters_sweep": []};
+const PALETTE = ['#22c55e','#38bdf8','#f59e0b','#a78bfa','#f472b6','#fb7185','#2dd4bf','#60a5fa'];
+const OPT = {
+  responsive:true, maintainAspectRatio:false,
+  plugins:{legend:{labels:{color:'#cbd5e1',font:{size:11}}}},
+  scales:{x:{ticks:{color:'#8f96a3'},grid:{color:'rgba(255,255,255,.05)'}},y:{ticks:{color:'#8f96a3'},grid:{color:'rgba(255,255,255,.05)'}}}
+};
+let histChart = null;
+
+function showTab(e, id){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));
+  e.target.classList.add('active');
+  document.getElementById('pane-'+id).classList.add('active');
+}
+
+function mkChart(id, cfg){ return new Chart(document.getElementById(id).getContext('2d'), cfg); }
+
+const dyn = (D.dynamics || []);
+const labels = dyn.map(d => `${d.scout_budget} scouts`);
+const files = ['a','b','c','d','e','f','g','h'];
+
+document.getElementById('meta-line').textContent =
+  `Tier: ${D.meta.tier} (D${D.meta.depth}-S${D.meta.samples}-I${D.meta.iters}) · ${D.meta.pairs*2} games/config · Generated ${D.meta.generated_at}`;
+document.getElementById('cap-badge').textContent =
+  D.meta.safety_max_plies > 0 ? `Safety Cap: ${D.meta.safety_max_plies} plies` : 'UNCAPPED PLIES (Natural Rules)';
+
+if(dyn.length){
+  mkChart('c-length', {type:'line', data:{labels, datasets:[
+    {label:'Avg Plies', data:dyn.map(d=>d.avg_plies), borderColor:'#22c55e', tension:.25},
+    {label:'Median Plies', data:dyn.map(d=>d.median_plies), borderColor:'#38bdf8', borderDash:[5,4], tension:.25},
+    {label:'P95 Plies', data:dyn.map(d=>d.p95_plies), borderColor:'#f59e0b', tension:.25},
+    {label:'Max Plies', data:dyn.map(d=>d.max_plies), borderColor:'#ef4444', tension:.25}
+  ]}, options:OPT});
+
+  const reasonKeys = ['REGICIDE','THREEFOLD','50_MOVE_RULE','BARE_KINGS','SAFETY_CAP'];
+  const reasonColors = {'REGICIDE':'#22c55e','THREEFOLD':'#38bdf8','50_MOVE_RULE':'#f59e0b','BARE_KINGS':'#a78bfa','SAFETY_CAP':'#ef4444'};
+  mkChart('c-reasons', {type:'bar', data:{labels, datasets:reasonKeys.map(k=>({
+    label:k, backgroundColor:reasonColors[k],
+    data:dyn.map(d => +(((d.reasons[k]||0)/Math.max(1,d.games))*100).toFixed(1))
+  }))}, options:{...OPT, scales:{x:{...OPT.scales.x,stacked:true},y:{...OPT.scales.y,stacked:true,max:100}}}});
+
+  mkChart('c-color', {type:'bar', data:{labels, datasets:[
+    {label:'White Win %', data:dyn.map(d=>d.white_win_pct), backgroundColor:'#e2e8f0'},
+    {label:'Black Win %', data:dyn.map(d=>d.black_win_pct), backgroundColor:'#475569'},
+    {label:'Draw %', data:dyn.map(d=>d.draw_pct), backgroundColor:'#38bdf8'}
+  ]}, options:OPT});
+
+  // Efficiency & Spot
+  mkChart('c-eff', {type:'line', data:{labels, datasets:[
+    {label:'Tiles / Scout', data:dyn.map(d=>d.tiles_per_scout), borderColor:'#22c55e', yAxisID:'y', tension:.25},
+    {label:'Redundant Scout %', data:dyn.map(d=>d.redundant_pct), borderColor:'#ef4444', yAxisID:'y1', tension:.25}
+  ]}, options:{...OPT, scales:{x:OPT.scales.x, y:{...OPT.scales.y,position:'left'}, y1:{...OPT.scales.y,position:'right',grid:{drawOnChartArea:false}}}}});
+
+  mkChart('c-spot', {type:'bar', data:{labels, datasets:[
+    {label:'Enemy Spot % / Scout', data:dyn.map(d=>d.spot_pct), backgroundColor:'#38bdf8'}
+  ]}, options:OPT});
+
+  // Marginal Saturation Curves
+  const maxSlot = Math.max(...dyn.flatMap(d => d.marginal_curve.map(m => m.slot)), 1);
+  const slotLabels = Array.from({length:maxSlot}, (_,i)=>`Scout #${i+1}`);
+  mkChart('c-marginal-tiles', {type:'line', data:{labels:slotLabels, datasets:dyn.map((d,i)=>({
+    label:`Budget ${d.scout_budget}`, borderColor:PALETTE[i%PALETTE.length], tension:.25, spanGaps:false,
+    data:slotLabels.map((_,s)=>{const x=d.marginal_curve.find(m=>m.slot===s+1); return x?x.tiles_avg:null;})
+  }))}, options:OPT});
+  mkChart('c-marginal-spot', {type:'line', data:{labels:slotLabels, datasets:dyn.map((d,i)=>({
+    label:`Budget ${d.scout_budget}`, borderColor:PALETTE[i%PALETTE.length], tension:.25, spanGaps:false,
+    data:slotLabels.map((_,s)=>{const x=d.marginal_curve.find(m=>m.slot===s+1); return x?x.spot_pct:null;})
+  }))}, options:OPT});
+
+  // Dynamics Table
+  const tdyn = document.getElementById('t-dyn');
+  tdyn.innerHTML = '<thead><tr><th>Scouts</th><th>Avg Plies</th><th>P95 / Max</th><th>W / B / D %</th><th>Tiles/Sc</th><th>Spot %</th><th>Redund %</th><th>Move ms (P95)</th></tr></thead><tbody>' +
+    dyn.map(d=>`<tr><td><b>${d.scout_budget}</b></td><td>${d.avg_plies}</td><td>${d.p95_plies} / ${d.max_plies}</td><td>${d.white_win_pct} / ${d.black_win_pct} / ${d.draw_pct}</td><td>${d.tiles_per_scout}</td><td>${d.spot_pct}%</td><td>${d.redundant_pct}%</td><td>${d.avg_move_ms} (${d.p95_move_ms})</td></tr>`).join('') + '</tbody>';
+
+  // Phase & Latency by ply bucket
+  const allBuckets = Array.from(new Set(dyn.flatMap(d => d.phase_curves.map(p => p.bucket))));
+  mkChart('c-lat-ply', {type:'line', data:{labels:allBuckets, datasets:dyn.map((d,i)=>({
+    label:`${d.scout_budget} scouts`, borderColor:PALETTE[i%PALETTE.length], tension:.25,
+    data:allBuckets.map(bk=>{const x=d.phase_curves.find(p=>p.bucket===bk); return x?x.avg_move_ms:null;})
+  }))}, options:OPT});
+  mkChart('c-pieces-ply', {type:'line', data:{labels:allBuckets, datasets:dyn.map((d,i)=>({
+    label:`${d.scout_budget} scouts`, borderColor:PALETTE[i%PALETTE.length], tension:.25,
+    data:allBuckets.map(bk=>{const x=d.phase_curves.find(p=>p.bucket===bk); return x?x.avg_pieces:null;})
+  }))}, options:OPT});
+  mkChart('c-tiles-ply', {type:'line', data:{labels:allBuckets, datasets:dyn.map((d,i)=>({
+    label:`${d.scout_budget} scouts`, borderColor:PALETTE[i%PALETTE.length], tension:.25,
+    data:allBuckets.map(bk=>{const x=d.phase_curves.find(p=>p.bucket===bk); return x?x.avg_tiles_per_turn:null;})
+  }))}, options:OPT});
+  mkChart('c-lat-budget', {type:'bar', data:{labels, datasets:[
+    {label:'Avg Move ms', data:dyn.map(d=>d.avg_move_ms), backgroundColor:'#38bdf8'},
+    {label:'P95 Move ms', data:dyn.map(d=>d.p95_move_ms), backgroundColor:'#f59e0b'},
+    {label:'Avg Scout ms', data:dyn.map(d=>d.avg_scout_ms), backgroundColor:'#22c55e'}
+  ]}, options:OPT});
+
+  // Selectors
+  const hs = document.getElementById('hist-sel');
+  const hts = document.getElementById('heat-sel');
+  dyn.forEach((d,i)=>{
+    hs.add(new Option(`${d.scout_budget} scouts`, i));
+    hts.add(new Option(`${d.scout_budget} scouts`, i));
+  });
+  drawHist();
+  drawHeatmaps();
+}
+
+function drawHist(){
+  const d = dyn[Number(document.getElementById('hist-sel').value)||0];
+  if(!d) return;
+  if(histChart) histChart.destroy();
+  histChart = mkChart('c-hist', {type:'bar', data:{labels:d.length_hist.map(x=>x.bin), datasets:[
+    {label:`Games (${d.scout_budget} scouts)`, data:d.length_hist.map(x=>x.count), backgroundColor:'#a78bfa'}
+  ]}, options:OPT});
+}
+
+function renderHeat(elId, arr, rgb){
+  const el = document.getElementById(elId); el.innerHTML = '';
+  const mx = Math.max(...arr, 1);
+  for(let r=7; r>=0; r--){
+    for(let f=0; f<8; f++){
+      const sq = r*8 + f;
+      const v = arr[sq] || 0;
+      const intensity = v / mx;
+      const cell = document.createElement('div');
+      cell.className = 'heat-cell';
+      cell.title = `${files[f]}${r+1}: ${v}`;
+      cell.style.background = v > 0
+        ? `rgba(${rgb}, ${(0.18 + intensity*0.82).toFixed(2)})`
+        : ((r+f)%2===0 ? '#1b1e25' : '#252933');
+      cell.textContent = v > 0 ? v : '';
+      el.appendChild(cell);
+    }
+  }
+}
+
+function drawHeatmaps(){
+  const d = dyn[Number(document.getElementById('heat-sel').value)||0];
+  if(!d) return;
+  renderHeat('h-scout', d.scout_heat, '56,189,248');
+  renderHeat('h-cap', d.capture_heat, '245,158,11');
+  renderHeat('h-reg', d.regicide_heat, '239,68,68');
+}
+
+// Asymmetric Elo
+const cross = D.cross || [];
+if(cross.length){
+  mkChart('c-elo', {type:'bar', data:{labels:cross.map(c=>`${c.scouts_k} vs ${c.baseline}`), datasets:[
+    {label:'Elo Delta', data:cross.map(c=>c.elo_delta), backgroundColor:cross.map(c=>c.elo_delta>=0?'#22c55e':'#ef4444')}
+  ]}, options:OPT});
+  document.getElementById('t-elo').innerHTML =
+    '<thead><tr><th>Matchup</th><th>W-D-L</th><th>Score %</th><th>95% CI</th><th>Elo Δ</th><th>p-val</th></tr></thead><tbody>' +
+    cross.map(c=>`<tr><td><b>${c.scouts_k} vs ${c.baseline}</b></td><td>${c.wins}-${c.draws}-${c.losses}</td><td>${c.score_pct}%</td><td>[${c.ci_low_pct}%, ${c.ci_high_pct}%]</td><td class="${c.elo_delta>=0?'ok':'bad'}">${c.elo_delta>0?'+':''}${c.elo_delta}</td><td>${c.p_value}</td></tr>`).join('') + '</tbody>';
+}
+
+// Iteration Sweep
+const iters = D.iters_sweep || [];
+if(!iters.length){
+  document.getElementById('tab-btn-iters').style.display = 'none';
+} else {
+  const il = iters.map(x=>`${x.iters} iters`);
+  mkChart('c-iter-lat', {type:'line', data:{labels:il, datasets:[
+    {label:'Avg Move ms', data:iters.map(x=>x.avg_move_ms), borderColor:'#38bdf8', tension:.25},
+    {label:'P95 Move ms', data:iters.map(x=>x.p95_move_ms), borderColor:'#f59e0b', tension:.25}
+  ]}, options:OPT});
+  mkChart('c-iter-len', {type:'line', data:{labels:il, datasets:[
+    {label:'Avg Plies', data:iters.map(x=>x.avg_plies), borderColor:'#22c55e', yAxisID:'y', tension:.25},
+    {label:'Regicide %', data:iters.map(x=>+(((x.reasons.REGICIDE||0)/Math.max(1,x.games))*100).toFixed(1)), borderColor:'#a78bfa', yAxisID:'y1', tension:.25}
+  ]}, options:{...OPT, scales:{x:OPT.scales.x, y:{...OPT.scales.y,position:'left'}, y1:{...OPT.scales.y,position:'right',max:100,grid:{drawOnChartArea:false}}}}});
+  document.getElementById('t-iters').innerHTML =
+    '<thead><tr><th>Iters</th><th>Avg Plies</th><th>Max Plies</th><th>W/B/D %</th><th>Spot %</th><th>Move ms (P95)</th></tr></thead><tbody>' +
+    iters.map(x=>`<tr><td><b>${x.iters}</b></td><td>${x.avg_plies}</td><td>${x.max_plies}</td><td>${x.white_win_pct}/${x.black_win_pct}/${x.draw_pct}</td><td>${x.spot_pct}%</td><td>${x.avg_move_ms} (${x.p95_move_ms})</td></tr>`).join('') + '</tbody>';
+}
+</script>
+</body>
+</html>

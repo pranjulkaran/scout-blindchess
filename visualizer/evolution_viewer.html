@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>POMDP-64: Bradley-Terry & Glicko-2 Evolution Arena</title>
+    <style>
+        :root {
+            --tile: 64px;
+            --bg-dark: #121110;
+            --sidebar-bg: #1e1d1b;
+            --card-bg: #181716;
+            --border-color: #312e2b;
+            --neon-blue: #00d2ff;
+            --neon-green: #39ff14;
+            --neon-red: #ff0055;
+            --yellow: #facc15;
+            --purple: #c084fc;
+        }
+
+        * { box-sizing: border-box; }
+        body { 
+            background-color: var(--bg-dark); 
+            color: #bababa; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace; 
+            display: flex; 
+            flex-direction: column;
+            margin: 0;
+            padding: 16px 24px;
+            min-height: 100vh;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--sidebar-bg);
+            border: 1px solid var(--border-color);
+            padding: 12px 20px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+        }
+
+        .header-tabs { display: flex; gap: 8px; }
+        .tab-btn {
+            background: #2b2825;
+            border: 1px solid var(--border-color);
+            color: #aaa;
+            padding: 8px 16px;
+            font-weight: 700;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+        .tab-btn:hover { background: #3d3935; color: #fff; }
+        .tab-btn.active { background: var(--neon-blue); color: #000; }
+
+        .main-content { display: flex; gap: 20px; align-items: flex-start; }
+
+        #sidebar { 
+            width: 350px; 
+            background: var(--sidebar-bg); 
+            padding: 18px; 
+            border: 1px solid var(--border-color); 
+            border-radius: 6px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 12px;
+        }
+
+        select, button, input[type="file"] { 
+            width: 100%; 
+            padding: 8px 12px; 
+            background: #2b2825; 
+            color: white; 
+            border: 1px solid #45423e; 
+            font-weight: 700; 
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+
+        .btn-group { display: flex; gap: 4px; }
+        .btn-toggle {
+            flex: 1;
+            padding: 6px 4px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            background: #242220;
+            border: 1px solid var(--border-color);
+            color: #888;
+        }
+        .btn-toggle.active { background: var(--neon-blue); color: black; font-weight: 800; }
+
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .stat-box { 
+            background: var(--card-bg); 
+            padding: 10px; 
+            border-radius: 4px; 
+            border: 1px solid var(--border-color); 
+        }
+        .stat-label { color: #7d7a77; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+        .stat-val { font-size: 1.15rem; font-weight: 800; margin-top: 2px; }
+
+        .board-container { 
+            position: relative; 
+            padding: 28px; 
+            background: var(--sidebar-bg); 
+            border-radius: 6px; 
+            border: 1px solid var(--border-color); 
+            user-select: none;
+        }
+
+        #board { 
+            display: grid; 
+            grid-template-columns: repeat(8, var(--tile)); 
+            grid-template-rows: repeat(8, var(--tile)); 
+            border: 2px solid #222; 
+        }
+        .tile { width: var(--tile); height: var(--tile); display: flex; align-items: center; justify-content: center; position: relative; }
+        .tile.light { background: #e2e4c0; }
+        .tile.dark { background: #769656; }
+        
+        #path-overlay {
+            position: absolute;
+            top: 28px;
+            left: 28px;
+            width: calc(var(--tile) * 8);
+            height: calc(var(--tile) * 8);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .ranks, .files { position: absolute; color: #7d7a77; font-weight: 800; font-size: 12px; display: flex; }
+        .ranks { left: 8px; top: 28px; height: calc(var(--tile) * 8); flex-direction: column; justify-content: space-around; }
+        .files { bottom: 8px; left: 28px; width: calc(var(--tile) * 8); justify-content: space-around; }
+
+        #tab-view-glicko, #tab-view-matrix, #tab-view-deep { display: none; width: 100%; flex-direction: column; gap: 16px; }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--sidebar-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 0.85rem;
+            overflow: hidden;
+        }
+        .data-table th, .data-table td { padding: 10px 14px; text-align: right; border-bottom: 1px solid var(--border-color); }
+        .data-table th { background: #262422; color: var(--neon-blue); }
+        .data-table tr:hover { background: #22201e; }
+
+        #glicko-chart-svg {
+            width: 100%;
+            height: 280px;
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+        }
+
+        /* Pure Matrix Heatmap Styles */
+        .matrix-grid {
+            display: grid;
+            border: 1px solid var(--border-color);
+            background: var(--card-bg);
+            border-radius: 6px;
+            overflow: auto;
+            max-width: 100%;
+        }
+        .matrix-cell {
+            padding: 12px;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: bold;
+            border-right: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--border-color);
+        }
+        .matrix-header {
+            background: #242220;
+            color: var(--neon-blue);
+            font-weight: bold;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div style="font-weight: 800; font-size: 1.1rem; color: #fff;">POMDP-64: BRADLEY-TERRY & GLICKO-2 ARENA</div>
+        <div class="header-tabs">
+            <button class="tab-btn active" onclick="switchMainTab('board')">BOARD & POLICIES</button>
+            <button class="tab-btn" onclick="switchMainTab('matrix')">PURE MATRICES</button>
+            <button class="tab-btn" onclick="switchMainTab('glicko')">GLICKO-2 ENVELOPE</button>
+            <button class="tab-btn" onclick="switchMainTab('deep')">DEEP INVARIANTS</button>
+        </div>
+        <input type="file" id="data-upload" accept=".json" style="width: 220px;"/>
+    </header>
+
+    <!-- TAB 1: SPATIAL POLICIES -->
+    <div class="main-content" id="tab-view-board">
+        <div id="sidebar">
+            <label style="font-size: 0.75rem; font-weight: 700; color: #888;">SELECT AGENT</label>
+            <select id="agent-select" disabled><option>Upload evolution_patterns.json...</option></select>
+
+            <label style="font-size: 0.75rem; font-weight: 700; color: #888;">COLOR PERSPECTIVE</label>
+            <div class="btn-group">
+                <button class="btn-toggle active" id="btn-col-all" onclick="setColorFilter('all')">ALL</button>
+                <button class="btn-toggle" id="btn-col-white" onclick="setColorFilter('white')">WHITE</button>
+                <button class="btn-toggle" id="btn-col-black" onclick="setColorFilter('black')">BLACK</button>
+                <button class="btn-toggle" id="btn-col-norm" onclick="setColorFilter('normalized')">NORMALIZED</button>
+            </div>
+
+            <label style="font-size: 0.75rem; font-weight: 700; color: #888;">GAME PHASE / SCOPE</label>
+            <div class="btn-group">
+                <button class="btn-toggle active" id="btn-phase-all" onclick="setPhaseFilter('all')">GLOBAL</button>
+                <button class="btn-toggle" id="btn-phase-early" onclick="setPhaseFilter('early')">EARLY</button>
+                <button class="btn-toggle" id="btn-phase-mid" onclick="setPhaseFilter('mid')">MID</button>
+                <button class="btn-toggle" id="btn-phase-late" onclick="setPhaseFilter('late')">LATE</button>
+                <button class="btn-toggle" id="btn-phase-step" onclick="setPhaseFilter('step')">STEP</button>
+            </div>
+
+            <div id="step-control-group" style="display: none; flex-direction: column; gap: 6px; background: var(--card-bg); padding: 10px; border-radius: 4px;">
+                <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: bold;">
+                    <span>STEP SCRUBBER:</span>
+                    <span id="step-val-label" style="color: var(--neon-blue);">Step 0</span>
+                </div>
+                <input type="range" id="step-slider" min="0" max="100" value="0" style="width: 100%; accent-color: var(--neon-blue);">
+            </div>
+
+            <div class="stat-grid">
+                <div class="stat-box">
+                    <div class="stat-label">GLICKO-2 RATING</div>
+                    <div class="stat-val" id="stat-glicko" style="color: var(--yellow);">-</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">UNCERTAINTY (±2 RD)</div>
+                    <div class="stat-val" id="stat-rd" style="color: var(--neon-blue); font-size: 0.95rem;">-</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">BRADLEY-TERRY MLE</div>
+                    <div class="stat-val" id="stat-bt" style="color: var(--neon-green);">-</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">INVARIANT DIVERGENCE</div>
+                    <div class="stat-val" id="stat-divergence" style="color: var(--purple);">-</div>
+                </div>
+            </div>
+
+            <div style="font-size: 0.75rem; color: #777; line-height: 1.4;">
+                <span style="color: var(--neon-blue);">■ Move Arrows:</span> Dynamic transition vectors.<br>
+                <span style="color: var(--neon-green);">● Green Discs:</span> Recon Scout origins.<br>
+                <span style="color: var(--yellow);">★ White Advantage:</span> Global system bias from Bradley-Terry.
+            </div>
+        </div>
+
+        <div class="board-container">
+            <div class="ranks" id="ranks-container"></div>
+            <div id="board"></div>
+            <div class="files" id="files-container"></div>
+            <svg id="path-overlay"></svg>
+        </div>
+    </div>
+
+    <!-- TAB 2: PURE BRADLEY-TERRY MATRICES -->
+    <div id="tab-view-matrix">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h3 style="margin: 0; color: #fff;">BRADLEY-TERRY PROBABILITY & RESIDUAL MATRICES</h3>
+            <div class="btn-group" style="width: 480px;">
+                <button class="btn-toggle active" id="btn-mat-white" onclick="setMatrixType('p_white')">P(WIN AS WHITE)</button>
+                <button class="btn-toggle" id="btn-mat-black" onclick="setMatrixType('p_black')">P(WIN AS BLACK)</button>
+                <button class="btn-toggle" id="btn-mat-emp" onclick="setMatrixType('empirical')">EMPIRICAL H2H</button>
+                <button class="btn-toggle" id="btn-mat-res" onclick="setMatrixType('residual')">SURPRISE RESIDUAL</button>
+            </div>
+        </div>
+        <div style="color: #888; font-size: 0.85rem;" id="matrix-desc">
+            Row Agent vs Column Opponent. Values reflect estimated win probability accounting for White Advantage.
+        </div>
+        <div id="matrix-container" style="overflow-x: auto; margin-top: 10px;"></div>
+    </div>
+
+    <!-- TAB 3: GLICKO-2 DYNAMICS -->
+    <div id="tab-view-glicko">
+        <h3 style="margin: 0; color: #fff;">GLICKO-2 TEMPORAL EVOLUTION WITH CONFIDENCE ENVELOPES (±2 RD)</h3>
+        <svg id="glicko-chart-svg"></svg>
+
+        <h3 style="margin: 8px 0 0; color: #fff;">GLICKO-2 STANDINGS & VOLATILITY PROFILE</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="text-align: left;">Agent</th>
+                    <th>Glicko-2 Rating</th>
+                    <th>Dev (RD)</th>
+                    <th>95% Confidence Bounds</th>
+                    <th>Volatility (σ)</th>
+                    <th>BT-MLE Elo</th>
+                    <th>White Glicko</th>
+                    <th>Black Glicko</th>
+                </tr>
+            </thead>
+            <tbody id="glicko-table-body"></tbody>
+        </table>
+    </div>
+
+    <!-- TAB 4: DEEP INVARIANTS -->
+    <div id="tab-view-deep">
+        <h3 style="margin: 0; color: #fff;">COLOR-INVARIANT SYMMETRY & COMBAT EFFICIENCY</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="text-align: left;">Agent</th>
+                    <th>Symmetry Divergence (TVD)</th>
+                    <th>Fog Clear / Game</th>
+                    <th>Captures / Game</th>
+                    <th>White Center Ctrl</th>
+                    <th>Black Center Ctrl</th>
+                    <th>Illegal Move Rate</th>
+                </tr>
+            </thead>
+            <tbody id="deep-table-body"></tbody>
+        </table>
+    </div>
+
+    <script>
+        let payload = null;
+        let selectedAgent = null;
+        let activeColorFilter = 'all';
+        let activePhaseFilter = 'all';
+        let currentMatrixType = 'p_white';
+        const TILE_SIZE = 64;
+
+        // Initialize Board DOM
+        const boardEl = document.getElementById('board');
+        for (let y = 0; y < 8; y++) {
+            for (let x = 0; x < 8; x++) {
+                const t = document.createElement('div');
+                t.className = `tile ${(x + y) % 2 === 0 ? 'light' : 'dark'}`;
+                t.id = `tile-${x}-${y}`;
+                boardEl.appendChild(t);
+            }
+        }
+        const ranksEl = document.getElementById('ranks-container');
+        const filesEl = document.getElementById('files-container');
+        [8,7,6,5,4,3,2,1].forEach(r => { const d = document.createElement('div'); d.innerText = r; ranksEl.appendChild(d); });
+        ['a','b','c','d','e','f','g','h'].forEach(f => { const d = document.createElement('div'); d.innerText = f; filesEl.appendChild(d); });
+
+        document.getElementById('data-upload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                payload = JSON.parse(evt.target.result);
+                populateDashboard();
+            };
+            reader.readAsText(file);
+        });
+
+        function populateDashboard() {
+            if (!payload) return;
+            const agentSelect = document.getElementById('agent-select');
+            agentSelect.innerHTML = '';
+            agentSelect.disabled = false;
+
+            const agents = Object.keys(payload.agents).sort();
+            agents.forEach(ag => {
+                const opt = document.createElement('option');
+                opt.value = ag;
+                opt.innerText = ag;
+                agentSelect.appendChild(opt);
+            });
+
+            selectedAgent = agents[0];
+            agentSelect.value = selectedAgent;
+            agentSelect.onchange = () => {
+                selectedAgent = agentSelect.value;
+                renderBoardState();
+            };
+
+            renderBoardState();
+            renderGlickoTable();
+            renderGlickoChart();
+            renderMatrixView();
+            renderDeepTable();
+        }
+
+        function switchMainTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+
+            document.getElementById('tab-view-board').style.display = tab === 'board' ? 'flex' : 'none';
+            document.getElementById('tab-view-matrix').style.display = tab === 'matrix' ? 'flex' : 'none';
+            document.getElementById('tab-view-glicko').style.display = tab === 'glicko' ? 'flex' : 'none';
+            document.getElementById('tab-view-deep').style.display = tab === 'deep' ? 'flex' : 'none';
+        }
+
+        function setColorFilter(col) {
+            activeColorFilter = col;
+            document.querySelectorAll('#sidebar .btn-group:first-of-type .btn-toggle').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn-col-${col}`).classList.add('active');
+            renderBoardState();
+        }
+
+        function setPhaseFilter(ph) {
+            activePhaseFilter = ph;
+            document.querySelectorAll('#sidebar .btn-group:nth-of-type(2) .btn-toggle').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn-phase-${ph}`).classList.add('active');
+
+            const stepGroup = document.getElementById('step-control-group');
+            if (ph === 'step') {
+                stepGroup.style.display = 'flex';
+                updateSliderRange();
+            } else {
+                stepGroup.style.display = 'none';
+            }
+            renderBoardState();
+        }
+
+        function setMatrixType(type) {
+            currentMatrixType = type;
+            document.querySelectorAll('#tab-view-matrix .btn-toggle').forEach(b => b.classList.remove('active'));
+            if (type === 'p_white') document.getElementById('btn-mat-white').classList.add('active');
+            if (type === 'p_black') document.getElementById('btn-mat-black').classList.add('active');
+            if (type === 'empirical') document.getElementById('btn-mat-emp').classList.add('active');
+            if (type === 'residual') document.getElementById('btn-mat-res').classList.add('active');
+            renderMatrixView();
+        }
+
+        function updateSliderRange() {
+            if (!payload || !payload.agents[selectedAgent]) return;
+            const steps = Object.keys(payload.agents[selectedAgent].timeline).map(Number);
+            const slider = document.getElementById('step-slider');
+            if (steps.length > 0) {
+                slider.min = Math.min(...steps);
+                slider.max = Math.max(...steps);
+                slider.value = slider.min;
+                document.getElementById('step-val-label').innerText = `Step ${slider.value}`;
+            }
+        }
+
+        document.getElementById('step-slider').addEventListener('input', (e) => {
+            document.getElementById('step-val-label').innerText = `Step ${e.target.value}`;
+            renderBoardState();
+        });
+
+        function getCenterPoint(sq) {
+            const x = sq % 8;
+            const y = 7 - Math.floor(sq / 8);
+            return { cx: x * TILE_SIZE + TILE_SIZE / 2, cy: y * TILE_SIZE + TILE_SIZE / 2 };
+        }
+
+        function renderBoardState() {
+            if (!payload || !payload.agents[selectedAgent]) return;
+            const agData = payload.agents[selectedAgent];
+            const gData = payload.glicko_rankings[selectedAgent];
+
+            document.getElementById('stat-glicko').innerText = gData ? gData.glicko_rating : '1500';
+            document.getElementById('stat-rd').innerText = gData ? `±${(2 * gData.rating_deviation).toFixed(0)}` : '-';
+            document.getElementById('stat-bt').innerText = gData ? gData.bt_mle_elo : '1500';
+            document.getElementById('stat-divergence').innerText = agData.summary.symmetry_divergence_score.toFixed(3);
+
+            let pathsToDraw = [];
+            if (activePhaseFilter === 'all') {
+                pathsToDraw = agData.paths[activeColorFilter] || [];
+            } else if (['early', 'mid', 'late'].includes(activePhaseFilter)) {
+                pathsToDraw = agData.phase_paths[activeColorFilter === 'normalized' ? 'all' : activeColorFilter]?.[activePhaseFilter] || [];
+            } else if (activePhaseFilter === 'step') {
+                const s = document.getElementById('step-slider').value;
+                pathsToDraw = agData.timeline[s]?.paths[activeColorFilter] || [];
+            }
+
+            drawSvgPaths(pathsToDraw);
+        }
+
+        function drawSvgPaths(paths) {
+            const overlay = document.getElementById('path-overlay');
+            overlay.innerHTML = `
+                <defs>
+                    <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                        <polygon points="0 0, 8 3, 0 6" fill="var(--neon-blue)" opacity="0.85"/>
+                    </marker>
+                </defs>`;
+
+            if (!paths || paths.length === 0) return;
+            const maxCnt = Math.max(...paths.map(p => p.count), 1);
+
+            paths.forEach(p => {
+                const p1 = getCenterPoint(p.from);
+                const p2 = getCenterPoint(p.to);
+                const weight = Math.max(1.2, (p.count / maxCnt) * 7.5);
+                const opacity = Math.max(0.25, (p.count / maxCnt));
+
+                if (p.from === p.to) {
+                    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    c.setAttribute('cx', p1.cx);
+                    c.setAttribute('cy', p1.cy);
+                    c.setAttribute('r', weight * 2.2);
+                    c.setAttribute('fill', 'var(--neon-green)');
+                    c.setAttribute('opacity', opacity);
+                    overlay.appendChild(c);
+                } else {
+                    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                    line.setAttribute('x1', p1.cx); line.setAttribute('y1', p1.cy);
+                    line.setAttribute('x2', p2.cx); line.setAttribute('y2', p2.cy);
+                    line.setAttribute('stroke', 'var(--neon-blue)');
+                    line.setAttribute('stroke-width', weight);
+                    line.setAttribute('opacity', opacity);
+                    line.setAttribute('marker-end', 'url(#arrow)');
+                    overlay.appendChild(line);
+                }
+            });
+        }
+
+        function renderMatrixView() {
+            const container = document.getElementById('matrix-container');
+            container.innerHTML = '';
+            if (!payload || !payload.matrices || !payload.matrices.agents) return;
+
+            const agents = payload.matrices.agents;
+            const n = agents.length;
+            const mat = payload.matrices[currentMatrixType] || [];
+
+            const grid = document.createElement('div');
+            grid.className = 'matrix-grid';
+            grid.style.gridTemplateColumns = `160px repeat(${n}, 110px)`;
+
+            // Corner
+            const corner = document.createElement('div');
+            corner.className = 'matrix-cell matrix-header';
+            corner.innerText = 'Row vs Col';
+            grid.appendChild(corner);
+
+            // Header Row
+            agents.forEach(ag => {
+                const h = document.createElement('div');
+                h.className = 'matrix-cell matrix-header';
+                h.innerText = ag;
+                grid.appendChild(h);
+            });
+
+            // Data Rows
+            for (let i = 0; i < n; i++) {
+                const rHead = document.createElement('div');
+                rHead.className = 'matrix-cell matrix-header';
+                rHead.innerText = agents[i];
+                grid.appendChild(rHead);
+
+                for (let j = 0; j < n; j++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'matrix-cell';
+                    if (i === j) {
+                        cell.style.background = '#1a1918';
+                        cell.innerText = '-';
+                    } else {
+                        const val = mat[i][j];
+                        cell.innerText = val.toFixed(3);
+                        if (currentMatrixType === 'residual') {
+                            const col = val > 0 ? `rgba(0, 210, 255, ${Math.min(0.8, Math.abs(val) * 3)})` : `rgba(255, 0, 85, ${Math.min(0.8, Math.abs(val) * 3)})`;
+                            cell.style.backgroundColor = col;
+                        } else {
+                            const intensity = Math.min(0.8, val);
+                            cell.style.backgroundColor = `rgba(0, 210, 255, ${intensity * 0.7})`;
+                        }
+                    }
+                    grid.appendChild(cell);
+                }
+            }
+
+            container.appendChild(grid);
+        }
+
+        function renderGlickoTable() {
+            const tbody = document.getElementById('glicko-table-body');
+            tbody.innerHTML = '';
+            for (const [ag, info] of Object.entries(payload.glicko_rankings)) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="text-align: left; font-weight: bold;">${ag}</td>
+                    <td style="color: var(--yellow); font-weight: bold;">${info.glicko_rating}</td>
+                    <td>±${info.rating_deviation}</td>
+                    <td style="color: var(--neon-blue); font-family: monospace;">[${info.ci_lower}, ${info.ci_upper}]</td>
+                    <td>${info.volatility}</td>
+                    <td style="color: var(--neon-green); font-weight: bold;">${info.bt_mle_elo}</td>
+                    <td>${info.white_glicko}</td>
+                    <td>${info.black_glicko}</td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+
+        function renderGlickoChart() {
+            const svg = document.getElementById('glicko-chart-svg');
+            svg.innerHTML = '';
+            const allHist = Object.values(payload.glicko_rankings).flatMap(r => r.history || []);
+            if (!allHist.length) return;
+
+            const maxM = Math.max(...allHist.map(h => h.match), 1);
+            const minR = Math.min(...allHist.map(h => h.r - 2 * h.rd)) - 20;
+            const maxR = Math.max(...allHist.map(h => h.r + 2 * h.rd)) + 20;
+
+            const w = svg.clientWidth || 800;
+            const h = 280;
+            const pad = 40;
+
+            const colors = ['#00d2ff', '#facc15', '#ff0055', '#39ff14', '#c084fc'];
+            let cIdx = 0;
+
+            for (const [ag, info] of Object.entries(payload.glicko_rankings)) {
+                const hist = info.history || [];
+                if (!hist.length) continue;
+
+                const color = colors[cIdx % colors.length];
+                cIdx++;
+
+                // Uncertainty envelope band
+                let upperPts = [], lowerPts = [];
+                hist.forEach(pt => {
+                    const x = pad + (pt.match / maxM) * (w - 2 * pad);
+                    const yUp = h - pad - ((pt.r + 2 * pt.rd - minR) / (maxR - minR)) * (h - 2 * pad);
+                    const yLow = h - pad - ((pt.r - 2 * pt.rd - minR) / (maxR - minR)) * (h - 2 * pad);
+                    upperPts.push(`${x},${yUp}`);
+                    lowerPts.unshift(`${x},${yLow}`);
+                });
+
+                const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                poly.setAttribute('points', `${upperPts.join(' ')} ${lowerPts.join(' ')}`);
+                poly.setAttribute('fill', color);
+                poly.setAttribute('fill-opacity', '0.12');
+                svg.appendChild(poly);
+
+                // Rating line
+                let d = '';
+                hist.forEach((pt, i) => {
+                    const x = pad + (pt.match / maxM) * (w - 2 * pad);
+                    const y = h - pad - ((pt.r - minR) / (maxR - minR)) * (h - 2 * pad);
+                    d += (i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`);
+                });
+
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                path.setAttribute('d', d);
+                path.setAttribute('fill', 'none');
+                path.setAttribute('stroke', color);
+                path.setAttribute('stroke-width', '2.5');
+                svg.appendChild(path);
+            }
+        }
+
+        function renderDeepTable() {
+            const tbody = document.getElementById('deep-table-body');
+            tbody.innerHTML = '';
+            for (const [ag, data] of Object.entries(payload.agents)) {
+                const s = data.summary;
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="text-align: left; font-weight: bold;">${ag}</td>
+                    <td style="color: var(--purple); font-weight: bold;">${s.symmetry_divergence_score.toFixed(3)}</td>
+                    <td>${s.avg_fog_cleared.all}</td>
+                    <td>${s.avg_captures}</td>
+                    <td>${(s.center_control_frequency.white * 100).toFixed(1)}%</td>
+                    <td>${(s.center_control_frequency.black * 100).toFixed(1)}%</td>
+                    <td style="color: var(--neon-red);">${(s.illegal_rate * 100).toFixed(2)}%</td>
+                `;
+                tbody.appendChild(tr);
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ScoutBlindchess — Leaderboard & Stats</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+    <div class="shell">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="nav-btn" onclick="window.location.href='/lobby'">← Play</button>
+                <h1>Leaderboard & Stats</h1>
+            </div>
+
+            <div class="live-controls">
+                <div class="live-chip">
+                    <span id="live-dot" class="live-dot"></span>
+                    <span id="live-status">Live</span>
+                </div>
+                <button type="button" id="auto-refresh-toggle" class="nav-btn subtle" onclick="toggleAutoRefresh()">Pause</button>
+                <button type="button" id="manual-refresh-btn" class="icon-btn" title="Refresh now" onclick="refreshAll(true)">↻</button>
+            </div>
+        </header>
+
+        <section class="summary-grid">
+            <div class="kpi-card">
+                <span class="kpi-label">Player</span>
+                <strong id="sum-username" class="kpi-value accent">—</strong>
+                <span id="sum-account-type" class="kpi-sub">Loading...</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Current Elo</span>
+                <strong id="sum-elo" class="kpi-value gold">—</strong>
+                <span id="sum-peak" class="kpi-sub">Peak: — · Low: —</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Global Rank</span>
+                <strong id="sum-rank" class="kpi-value">—</strong>
+                <span id="sum-ranked-total" class="kpi-sub">— ranked players</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Record</span>
+                <strong id="sum-record" class="kpi-value">—</strong>
+                <span id="sum-winrate" class="kpi-sub">— win rate</span>
+            </div>
+
+            <div class="percentile-card">
+                <div class="percentile-head">
+                    <span>Global Standing</span>
+                    <strong id="sum-percentile-label">—</strong>
+                </div>
+                <div class="percentile-track">
+                    <div id="percentile-bar" class="percentile-fill"></div>
+                </div>
+            </div>
+        </section>
+
+        <div class="tabs" role="tablist">
+            <button type="button" class="tab-btn active" onclick="switchTab(event, 'leaderboard')">Global Leaderboard</button>
+            <button type="button" class="tab-btn" onclick="switchTab(event, 'analytics')">Elo Progression</button>
+            <button type="button" class="tab-btn" onclick="switchTab(event, 'replays')">Recent Matches</button>
+        </div>
+
+        <section id="tab-leaderboard" class="tab-content active">
+            <div class="panel">
+                <div class="panel-head">
+                    <span>Top 50 Verified Players & Bots</span>
+                    <input type="search" id="leaderboard-search" placeholder="Search player..." oninput="renderLeaderboardRows()">
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="rank-col">Rank</th>
+                                <th>Player</th>
+                                <th>Matches</th>
+                                <th>Wins</th>
+                                <th>Win Rate</th>
+                                <th class="num-col">Rating</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-body">
+                            <tr><td colspan="6" class="empty-cell">Loading leaderboard...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-analytics" class="tab-content">
+            <div class="panel">
+                <div class="panel-head">
+                    <span>Elo Progression</span>
+                </div>
+                <div class="chart-wrap">
+                    <canvas id="eloChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-replays" class="tab-content">
+            <div class="panel">
+                <div class="panel-head">
+                    <span>Recent Matches (Last 10)</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Result</th>
+                                <th>Opponent</th>
+                                <th>Color</th>
+                                <th>Rating Δ</th>
+                                <th>Reason</th>
+                                <th>Date</th>
+                                <th class="num-col">Replay</th>
+                            </tr>
+                        </thead>
+                        <tbody id="matches-body">
+                            <tr><td colspan="7" class="empty-cell">Loading matches...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

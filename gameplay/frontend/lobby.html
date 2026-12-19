@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ScoutBlindchess — Play</title>
+    <link rel="stylesheet" href="/static/css/lobby.css">
+</head>
+<body>
+    <div class="shell">
+        <header class="topbar">
+            <a class="brand" href="/lobby">
+                <span class="brand-icon" aria-hidden="true">♟</span>
+                <span class="brand-text">Scout<span>Blindchess</span></span>
+            </a>
+
+            <nav class="nav-actions">
+                <button type="button" class="nav-btn" onclick="window.location.href='/dashboard'">
+                    Leaderboard & Stats
+                </button>
+                <div class="profile-chip">
+                    <span id="my-avatar" class="avatar">?</span>
+                    <div class="profile-meta">
+                        <strong id="my-username">Loading...</strong>
+                        <span id="my-elo">— Elo</span>
+                    </div>
+                </div>
+                <button type="button" class="nav-btn subtle" onclick="logout()">Logout</button>
+            </nav>
+        </header>
+
+        <main class="main-grid">
+            <section class="play-column">
+                <div id="resume-banner" class="resume-banner" hidden>
+                    <div class="resume-info">
+                        <span class="live-pill">LIVE</span>
+                        <div>
+                            <strong>Match in progress</strong>
+                            <p id="resume-meta">Reconnect to continue your game.</p>
+                        </div>
+                    </div>
+                    <button type="button" id="resume-btn" class="btn-resume" onclick="resumeActiveMatch()">
+                        Resume Match →
+                    </button>
+                </div>
+
+                <div class="section-head">
+                    <h2>Choose a mode</h2>
+                    <div id="side-group" class="segmented" role="radiogroup" aria-label="Side preference">
+                        <button type="button" data-side="white" onclick="selectSide('white')">White</button>
+                        <button type="button" data-side="random" class="active" onclick="selectSide('random')">Random</button>
+                        <button type="button" data-side="black" onclick="selectSide('black')">Black</button>
+                    </div>
+                </div>
+
+                <div class="mode-cards">
+                    <article class="mode-card primary">
+                        <div class="mode-top">
+                            <span class="mode-tag green">Ranked PvP</span>
+                            <span class="mode-icon" aria-hidden="true">⚔</span>
+                        </div>
+                        <h3>Play Online</h3>
+                        <p>Match with another player in fog-of-war chess. Updates Elo automatically.</p>
+                        <button type="button" class="btn-primary" onclick="launchGame('pvp')">Find Match</button>
+                    </article>
+
+                    <article class="mode-card">
+                        <div class="mode-top">
+                            <span class="mode-tag blue">vs AI Engine</span>
+                            <span class="mode-icon" aria-hidden="true">◈</span>
+                        </div>
+                        <h3>Play vs Bot</h3>
+                        <p>Challenge the belief-state search engine across three difficulty tiers.</p>
+
+                        <div id="tier-group" class="tier-pills" role="radiogroup" aria-label="Bot difficulty">
+                            <button type="button" data-tier="basic" onclick="selectTier('basic')">
+                                Novice<small>1000</small>
+                            </button>
+                            <button type="button" data-tier="intermediate" class="active" onclick="selectTier('intermediate')">
+                                Inter.<small>1400</small>
+                            </button>
+                            <button type="button" data-tier="advanced" onclick="selectTier('advanced')">
+                                GM<small>1800</small>
+                            </button>
+                        </div>
+
+                        <button type="button" class="btn-secondary-strong" onclick="launchGame('bot')">Start Bot Match</button>
+                    </article>
+                </div>
+
+                <div class="rules-strip">
+                    <div class="rule-pill"><strong>1. Scout</strong> up to 3 pieces to reveal sightlines</div>
+                    <div class="rule-pill"><strong>2. Move</strong> any scouted piece legally</div>
+                    <div class="rule-pill"><strong>3. Win</strong> by capturing the King</div>
+                </div>
+            </section>
+
+            <aside class="recent-panel">
+                <div class="panel-header">
+                    <h3>Recent Matches</h3>
+                    <button type="button" id="refresh-replays-btn" class="icon-btn" title="Refresh" onclick="loadReplays()">↻</button>
+                </div>
+                <div id="replays-container" class="replays-list">
+                    <div class="empty-state">Loading matches...</div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+    <script src="/static/js/lobby.js"></script>
+</body>
+</html>

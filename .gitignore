@@ -1,0 +1,35 @@
+# Bytecode & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.docker_build_hash
+
+# Compiled Binaries & C++ Shared Objects
+*.so
+*.pyd
+*.dll
+*.exe
+*.o
+*.a
+
+# Datasets, Compressed Replays & Databases
+*.json.gz
+*.csv
+*.csv.zst
+*.npy
+tournament.db
+/h_replays/
+/Official_games/
+/experiments/
+/devlogs/
+
+*.db
+*.db-wal
+*.db-shm
+
+# IDE & Editor Metadata
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store

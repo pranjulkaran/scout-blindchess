@@ -1,0 +1,216 @@
+<!-- full_board_viewer.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>God-View Replay Reviewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<style>
+:root{--tile-size:72px;--bg:#141414;--card-bg:#1e1e1e;--border:#333;--light:#e9ecef;--dark:#6c757d;--accent:#3b82f6}
+*{box-sizing:border-box} body{background:var(--bg);color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:24px;display:flex;flex-direction:column;align-items:center}
+header{width:100%;max-width:1100px;background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.header-title{font-size:1.25rem;font-weight:700}.matchup{display:flex;align-items:center;gap:12px;font-weight:600}.badge{padding:6px 14px;border-radius:6px;font-size:.9rem}.white-badge{background:#f8fafc;color:#0f172a}.black-badge{background:#334155;color:#f8fafc;border:1px solid #475569}
+.main-container{display:flex;gap:28px;max-width:1100px;width:100%;justify-content:center;align-items:flex-start}.board-container{position:relative;background:var(--card-bg);border:1px solid var(--border);padding:32px;border-radius:8px;user-select:none}
+#board{display:grid;grid-template-columns:repeat(8,var(--tile-size));grid-template-rows:repeat(8,var(--tile-size));border:3px solid #2b2d42}
+.tile{width:var(--tile-size);height:var(--tile-size);display:flex;align-items:center;justify-content:center;position:relative}
+.light{background:var(--light)}.dark{background:var(--dark)}
+.tile.action-from::after,.tile.action-to::after{content:"";position:absolute;border-radius:50%;z-index:1;pointer-events:none}
+.tile.action-from::after{width:18px;height:18px;background:rgba(250,204,21,.78);box-shadow:0 0 14px rgba(250,204,21,.7)}
+.tile.action-to::after{width:18px;height:18px;background:rgba(239,68,68,.72);box-shadow:0 0 14px rgba(239,68,68,.65)}
+.tile.scout::after,.tile.scout-hint::after{content:"";position:absolute;width:14px;height:14px;background:rgba(56,189,248,.3);box-shadow:0 0 6px rgba(56,189,248,.4);border-radius:50%;pointer-events:none;z-index:6;top:50%;left:50%;transform:translate(-50%,-50%)}
+.piece{width:86%;height:86%;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));z-index:2}
+.rank-labels,.file-labels{position:absolute;color:#94a3b8;font-weight:700;font-size:13px}.rank-labels{left:10px;top:32px;height:calc(var(--tile-size)*8);display:flex;flex-direction:column;justify-content:space-around}.file-labels{bottom:10px;left:32px;width:calc(var(--tile-size)*8);display:flex;justify-content:space-around}
+.sidebar{flex:1;display:flex;flex-direction:column;gap:16px;min-width:280px}.panel{background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:20px}.panel h3{margin:0 0 16px;font-size:1.1rem;color:#cbd5e1;border-bottom:1px solid #2b2d42;padding-bottom:8px}.controls-row{display:flex;gap:8px;margin-bottom:16px}button{flex:1;background:#27272a;color:#f4f4f5;border:1px solid var(--border);padding:10px 14px;border-radius:6px;cursor:pointer;font-weight:600;transition:background .15s ease}button:hover{background:#3f3f46}button:disabled{opacity:.4;cursor:not-allowed}button.active{background:var(--accent);color:white;border-color:var(--accent)}
+#timeline-slider{width:100%;margin:12px 0;accent-color:var(--accent);cursor:pointer}.meta-table{width:100%;border-collapse:collapse;font-family:monospace;font-size:.95rem}.meta-table td{padding:6px 0}.meta-label{color:#94a3b8}.meta-val{text-align:right;font-weight:700;color:#38bdf8}.notation-box{font-family:monospace;background:#09090b;padding:12px;border-radius:6px;border:1px solid var(--border);margin-top:12px;text-align:center;font-size:1.05rem;color:#facc15;word-break:break-word}.error{color:#f87171;margin-top:10px;font-size:.9rem}
+@media(max-width:900px){.main-container{flex-direction:column;align-items:center}.sidebar{width:100%}header{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header><div class="header-title">GOD-VIEW REPLAY REVIEWER</div><div class="matchup"><span class="badge white-badge" id="white-name">WHITE: PENDING</span><span>vs</span><span class="badge black-badge" id="black-name">BLACK: PENDING</span></div><input type="file" id="file-input" accept=".json,.gz"></header>
+<div class="main-container"><div class="board-container"><div class="rank-labels" id="rank-labels"></div><div id="board"></div><div class="file-labels" id="file-labels"></div></div>
+<div class="sidebar"><div class="panel"><h3>REVIEW NAVIGATION</h3><div class="controls-row"><button onclick="step(-1)">◀ PREV</button><button id="btn-play" onclick="togglePlay()">▶ PLAY</button><button onclick="step(1)">NEXT ▶</button></div><input type="range" id="timeline-slider" min="0" max="0" value="0" disabled><div style="display:flex;justify-content:space-between;font-family:monospace;font-size:.9rem;color:#94a3b8"><span>STEP: <b id="step-counter" style="color:#f1f5f9">0 / 0</b></span><span>SPEED: <select id="playback-speed" style="background:#27272a;color:#fff;border:1px solid #333;border-radius:4px;padding:2px 4px"><option value="1000">1.0s</option><option value="500" selected>0.5s</option><option value="250">0.25s</option></select></span></div><div class="notation-box" id="move-notation">Load a replay file to start</div><div style="font-size: 0.8rem; color: #777; margin-top: 12px; text-align: center;">Controls: ←/→ (Shift for ±5) | Space (Play) | Home/End</div><div class="error" id="error-box"></div></div>
+<div class="panel"><h3>TELEMETRY TRACE</h3><table class="meta-table"><tr><td class="meta-label">Active Turn:</td><td class="meta-val" id="tel-turn">-</td></tr><tr><td class="meta-label">Action Index:</td><td class="meta-val" id="tel-action">-</td></tr><tr><td class="meta-label">Reward Signal:</td><td class="meta-val" id="tel-reward">-</td></tr><tr><td class="meta-label">Game Status:</td><td class="meta-val" id="tel-status">-</td></tr></table></div></div></div>
+<script>
+const boardEl=document.getElementById('board'),slider=document.getElementById('timeline-slider'),speedSelect=document.getElementById('playback-speed');
+let replay=null,currentIndex=0,playInterval=null;
+const PIECE_IMAGES={1:'https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg',2:'https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg',3:'https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg',4:'https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg',5:'https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg',6:'https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg','-1':'https://upload.wikimedia.org/wikipedia/commons/c/c7/Chess_pdt45.svg','-2':'https://upload.wikimedia.org/wikipedia/commons/e/ef/Chess_ndt45.svg','-3':'https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_bdt45.svg','-4':'https://upload.wikimedia.org/wikipedia/commons/f/ff/Chess_rdt45.svg','-5':'https://upload.wikimedia.org/wikipedia/commons/4/47/Chess_qdt45.svg','-6':'https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg'};
+function setupBoardDOM(){boardEl.innerHTML='';for(let y=0;y<8;y++)for(let x=0;x<8;x++){const t=document.createElement('div');t.className='tile '+((x+y)%2===0?'light':'dark');t.id=`cell-${x}-${y}`;boardEl.appendChild(t)}document.getElementById('rank-labels').innerHTML=[8,7,6,5,4,3,2,1].map(x=>`<div>${x}</div>`).join('');document.getElementById('file-labels').innerHTML=['a','b','c','d','e','f','g','h'].map(x=>`<div>${x}</div>`).join('')}
+function sqToCell(sq){return [sq%8,7-Math.floor(sq/8)]}
+function squareToAlgebraic(sq){return String.fromCharCode(97+sq%8)+(Math.floor(sq/8)+1)}
+function clearBoard(){document.querySelectorAll('.tile').forEach(t=>{t.innerHTML='';t.classList.remove('action-from','action-to','scout','scout-hint')})}
+function putPiece(sq,val){const [x,y]=sqToCell(sq),cell=document.getElementById(`cell-${x}-${y}`);if(cell&&PIECE_IMAGES[val]){const p=document.createElement('div');p.className='piece';p.style.backgroundImage=`url("${PIECE_IMAGES[val]}")`;cell.appendChild(p)}}
+
+function getPieceVisionMask(pieceVal, sq, boardOcc) {
+    let absVal = Math.abs(pieceVal);
+    let r = Math.floor(sq / 8), f = sq % 8;
+    let vision = 0n;
+    let bit = (s) => (s >= 0 && s < 64) ? (1n << BigInt(s)) : 0n;
+
+    if (absVal === 1) {
+        let isWhite = pieceVal > 0;
+        let fwd = isWhite ? 8 : -8;
+        vision |= bit(sq + fwd);
+        if (f > 0) vision |= bit(sq + fwd - 1);
+        if (f < 7) vision |= bit(sq + fwd + 1);
+    } else if (absVal === 2) {
+        const offsets = [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
+        for (let o of offsets) {
+            let nr = r + o[1], nf = f + o[0];
+            if (nr >= 0 && nr < 8 && nf >= 0 && nf < 8) vision |= bit(nr * 8 + nf);
+        }
+    } else if (absVal === 6) {
+        for (let dr = -1; dr <= 1; dr++) {
+            for (let df = -1; df <= 1; df++) {
+                if (dr === 0 && df === 0) continue;
+                let nr = r + dr, nf = f + df;
+                if (nr >= 0 && nr < 8 && nf >= 0 && nf < 8) vision |= bit(nr * 8 + nf);
+            }
+        }
+    } else {
+        let dirs = [];
+        if (absVal === 3 || absVal === 5) dirs.push([1,1],[1,-1],[-1,1],[-1,-1]);
+        if (absVal === 4 || absVal === 5) dirs.push([1,0],[-1,0],[0,1],[0,-1]);
+
+        for (let d of dirs) {
+            let cr = r + d[0], cf = f + d[1];
+            while (cr >= 0 && cr < 8 && cf >= 0 && cf < 8) {
+                let curSq = cr * 8 + cf;
+                vision |= bit(curSq);
+                if ((boardOcc & bit(curSq)) !== 0n) break;
+                cr += d[0]; cf += d[1];
+            }
+        }
+    }
+    return vision;
+}
+
+function renderStateBitsWithVision(bits, actionIdx) {
+    if (!Array.isArray(bits) || bits.length < 12) return { ok: false, boardMatrix: null, totalOcc: 0n };
+    const vals=[1,2,3,4,5,6,-1,-2,-3,-4,-5,-6];
+    let boardMatrix = Array(8).fill(0).map(() => Array(8).fill(0));
+    let totalOcc = 0n;
+
+    for (let i=0; i<12; i++){
+        let bb;
+        try { bb = BigInt(bits[i]); } catch { return { ok: false, boardMatrix: null, totalOcc: 0n }; }
+        while(bb !== 0n){
+            const lsb = bb & (-bb);
+            let sq = 0n, tmp = lsb;
+            while(tmp > 1n){ tmp >>= 1n; sq++; }
+            let sqNum = Number(sq);
+            boardMatrix[Math.floor(sqNum/8)][sqNum%8] = vals[i];
+            totalOcc |= (1n << sq);
+            putPiece(sqNum, vals[i]);
+            bb -= lsb;
+        }
+    }
+    return { ok: true, boardMatrix, totalOcc };
+}
+
+function renderFullState(state){if(!Array.isArray(state)||state.length!==8)return false;for(let y=0;y<8;y++)for(let x=0;x<8;x++){const v=state[y]?.[x];if(v)putPiece(y*8+x,v)}return true}
+function getHistory(){return Array.isArray(replay?.history)?replay.history:[]}
+
+function renderCurrentState(){
+    const history=getHistory(),turn=history[currentIndex];
+    if(!turn)return;
+    clearBoard();
+    let ok=false;
+    let boardMatrix=null, totalOcc=0n;
+    const action=Number(turn.action_idx??turn.action??-1);
+
+    if(turn.state_bits){
+        let res = renderStateBitsWithVision(turn.state_bits, action);
+        ok = res.ok; boardMatrix = res.boardMatrix; totalOcc = res.totalOcc;
+    }
+    if(!ok && turn.full_state){
+        ok = renderFullState(turn.full_state);
+    }
+    if(!ok && turn.raw_state){
+        let res = renderStateBitsWithVision(turn.raw_state, action);
+        ok = res.ok; boardMatrix = res.boardMatrix; totalOcc = res.totalOcc;
+    }
+
+    const isInitial=Boolean(turn.init_marker)||(action<0&&currentIndex===0);
+    if(!isInitial&&Number.isFinite(action)&&action>=0){
+        const from=Math.floor(action/64),to=action%64;
+        if(from===to){
+            const [x,y]=sqToCell(from);
+            document.getElementById(`cell-${x}-${y}`)?.classList.add('scout');
+            document.getElementById('move-notation').innerText=`Scout: ${squareToAlgebraic(from)} (Action ${action})`;
+        }else{
+            const [fx,fy]=sqToCell(from),[tx,ty]=sqToCell(to);
+            document.getElementById(`cell-${fx}-${fy}`)?.classList.add('action-from');
+            document.getElementById(`cell-${tx}-${ty}`)?.classList.add('action-to');
+            document.getElementById('move-notation').innerText=`Move: ${squareToAlgebraic(from)} → ${squareToAlgebraic(to)} (Action ${action})`;
+            
+            if(boardMatrix){
+                let movingPieceVal = boardMatrix[Math.floor(from/8)][from%8];
+                if(movingPieceVal !== 0){
+                    let visionMask = getPieceVisionMask(movingPieceVal, from, totalOcc);
+                    for(let vsq=0; vsq<64; vsq++){
+                        if((visionMask & (1n << BigInt(vsq))) !== 0n){
+                            const [cx, cy] = sqToCell(vsq);
+                            const vTile = document.getElementById(`cell-${cx}-${cy}`);
+                            if(vTile && !vTile.classList.contains('action-from') && !vTile.classList.contains('action-to')){
+                                vTile.classList.add('scout-hint');
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }else{
+        document.getElementById('move-notation').innerText='Game Initialized';
+    }
+
+    (turn.scout_squares||[]).forEach(sq=>{
+        const [x,y]=sqToCell(Number(sq));
+        document.getElementById(`cell-${x}-${y}`)?.classList.add('scout')
+    });
+
+    slider.value=currentIndex;
+    document.getElementById('step-counter').innerText=`${currentIndex+1} / ${history.length}`;
+    document.getElementById('tel-turn').innerText=turn.turn===0?'WHITE':turn.turn===1?'BLACK':'-';
+    document.getElementById('tel-action').innerText=action>=0?action:'-';
+    document.getElementById('tel-reward').innerText=turn.reward!=null?Number(turn.reward).toFixed(4):'-';
+    document.getElementById('tel-status').innerText=isInitial?'START_POSITION':ok?'ACTIVE_PLAY':'STATE FORMAT NOT FOUND';
+}
+
+document.getElementById('file-input').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;document.getElementById('error-box').textContent='';try{const b=await file.arrayBuffer();let s=file.name.toLowerCase().endsWith('.gz')?pako.inflate(b,{to:'string'}):new TextDecoder().decode(b);replay=JSON.parse(s);onReplayLoaded()}catch(err){document.getElementById('error-box').textContent='Failed to parse replay: '+err.message}})
+function onReplayLoaded(){stopPlayback();const h=getHistory();if(!h.length){document.getElementById('error-box').textContent='Replay loaded, but no history array was found.';return}document.getElementById('white-name').innerText='WHITE: '+(replay.white_agent||replay.white_user||replay.white||replay.players?.white||'Unknown');document.getElementById('black-name').innerText='BLACK: '+(replay.black_agent||replay.black_user||replay.black||replay.players?.black||'Unknown');slider.max=h.length-1;slider.disabled=false;currentIndex=0;renderCurrentState()}
+function step(d){const h=getHistory();if(!h.length)return;const n=currentIndex+d;if(n>=0&&n<h.length){currentIndex=n;renderCurrentState()}else if(n>=h.length)stopPlayback()}
+function togglePlay(){if(!getHistory().length)return;if(playInterval){stopPlayback();return}document.getElementById('btn-play').textContent='⏸ PAUSE';document.getElementById('btn-play').classList.add('active');playInterval=setInterval(()=>{if(currentIndex<getHistory().length-1)step(1);else stopPlayback()},Number(speedSelect.value))}
+function stopPlayback(){if(playInterval){clearInterval(playInterval);playInterval=null}document.getElementById('btn-play').textContent='▶ PLAY';document.getElementById('btn-play').classList.remove('active')}
+speedSelect.addEventListener('change',()=>{if(playInterval){stopPlayback();togglePlay()}});slider.addEventListener('input',e=>{currentIndex=Number(e.target.value);renderCurrentState()});
+
+window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    
+    if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        step(e.shiftKey ? -5 : -1);
+    } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        step(e.shiftKey ? 5 : 1);
+    } else if (e.key === 'Home') {
+        e.preventDefault();
+        stopPlayback();
+        currentIndex = 0;
+        renderCurrentState();
+    } else if (e.key === 'End') {
+        e.preventDefault();
+        stopPlayback();
+        const h = getHistory();
+        if (h.length) {
+            currentIndex = h.length - 1;
+            renderCurrentState();
+        }
+    } else if (e.key === ' ') {
+        e.preventDefault();
+        togglePlay();
+    }
+});
+
+setupBoardDOM();
+</script></body></html>
